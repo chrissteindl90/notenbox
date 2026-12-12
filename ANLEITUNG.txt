@@ -1,19 +1,22 @@
-NOTENBOX – Anleitung
+NOTENBOX – Anleitung (Version 2)
 
-1) Auf GitHub Pages hochladen (kostenlos)
-   - Auf github.com ein Konto anlegen (kostenlos) und anmelden.
-   - Oben rechts "+" > "New repository". Name: notenbox. "Public" auswählen. "Create repository".
-   - Auf der neuen Seite: "uploading an existing file" anklicken.
-   - Alle Dateien AUS dem Ordner "notenbox" (nicht den Ordner selbst) hineinziehen: index.html, app.js, actions.js, data.js, style.css, sw.js, manifest.json, xlsx.min.js und den Ordner icons. "Commit changes".
-   - Settings > Pages > Source: "Deploy from a branch", Branch "main", Ordner "/ (root)" > Save.
-   - Nach 1-2 Minuten steht oben die Adresse: https://DEINNAME.github.io/notenbox/
-   Öffentlich liegt nur der leere Programmcode. Deine Daten bleiben auf dem Handy.
+ERSTES MAL
+1) Auf github.com anmelden > "+" > "New repository" > Name "notenbox", "Public" > "Create repository".
+2) "uploading an existing file" anklicken. Den INHALT des Ordners "notenbox" hineinziehen:
+   alle Dateien (index.html, app.js, actions.js, data.js, style.css, sw.js, manifest.json,
+   exceljs.min.js, xlsx.min.js) und die Ordner "icons" und "tess". "Commit changes".
+3) Settings > Pages > Source "Deploy from a branch", Branch "main", "/ (root)" > Save.
+   Die Adresse steht dann oben auf der Seite Settings > Pages.
+4) Auf dem Handy in Chrome öffnen > Menü (drei Punkte) > "App installieren".
 
-2) Aufs Handy (Android, Chrome)
-   - Adresse in Chrome öffnen.
-   - Menü (drei Punkte) > "App installieren" bzw. "Zum Startbildschirm hinzufügen".
-   - Das Notenbox-Symbol liegt dann auf dem Startbildschirm und öffnet die App ohne Adressleiste.
+UPDATE AUF EINE NEUE VERSION
+- Im Repository "notenbox": "Add file" > "Upload files".
+- Den Inhalt des neuen Ordners hineinziehen (gleiche Namen werden ersetzt, alte Dateien nicht löschen).
+- "Commit changes". Nach 1-2 Minuten ist die neue Version online.
+- Die App am Handy schließen und neu öffnen (bei Bedarf ein zweites Mal). Neu installieren ist nicht nötig.
+- Deine Daten bleiben erhalten, solange die Adresse gleich bleibt.
+- Unter "Einstellungen und Daten" steht unten die Versionsnummer.
 
-3) Daten sichern
-   - Einstellungen und Daten > "Sicherung speichern" > in OneDrive speichern.
-   - Excel für eine Klasse: Klasse öffnen > "Excel erstellen" > OneDrive wählen.
+DATEN SICHERN
+- Einstellungen und Daten > "Sicherung speichern" > in OneDrive speichern.
+- Excel: in der Klasse "Excel erstellen" > OneDrive wählen.

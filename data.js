@@ -13,7 +13,8 @@ const CATS = [
 
 // lo = kleiner ist besser, fmt = Eingabeformat
 const DISCS = [
-  { id: 'kf_lauf', k: 'kf', n: '8-Min-Lauf', u: 'm', t: {
+  { id: 'kf_bmi', k: 'kf', n: 'Größe, Gewicht (BMI)', special: 'bmi' },
+  { id: 'kf_lauf', k: 'kf', n: '8-Min-Lauf', u: 'm', modes: 'kf_lauf', t: {
     M: R('1758 1655 1447 1343', '1740 1634 1419 1311', '1757 1638 1399 1280', '1763 1640 1393 1270', '1808 1681 1425 1297', '1827 1708 1469 1349'),
     W: R('1538 1455 1286 1201', '1571 1487 1315 1229', '1598 1501 1305 1206', '1613 1510 1301 1196', '1593 1496 1300 1202', '1570 1477 1289 1195') } },
   { id: 'kf_sw', k: 'kf', n: 'Standweitsprung', u: 'cm', t: {
@@ -29,7 +30,7 @@ const DISCS = [
     M: R('14.4 15.8 18.9 20.4', '14.3 15.8 18.8 20.3', '14.1 15.7 19.2 20.9', '13.9 15.7 19.4 21.2', '13.5 14.9 18.1 19.6', '13.1 14.5 17.5 18.9'),
     W: R('15.9 17.5 20.9 22.6', '15.5 16.9 19.8 21.3', '15.3 16.9 20.2 21.9', '15.1 16.8 20.2 22', '14.8 16.4 19.7 21.3', '15.3 16.8 19.9 21.4') } },
 
-  { id: 'la_cooper', k: 'la', n: 'Cooper-Test', u: 'm', t: { M: R('2300 2070 1840 1380', '2415 2185 1955 1495', '2530 2300 2070 1610', '2645 2415 2185 1725', '2760 2530 2300 1840', '2760 2530 2300 1840', '2760 2530 2300 1840', '2760 2530 2300 1840') } },
+  { id: 'la_cooper', k: 'la', n: 'Cooper-Test', u: 'm', modes: 'la_cooper', pizza: 1, t: { M: R('2300 2070 1840 1380', '2415 2185 1955 1495', '2530 2300 2070 1610', '2645 2415 2185 1725', '2760 2530 2300 1840', '2760 2530 2300 1840', '2760 2530 2300 1840', '2760 2530 2300 1840') } },
   { id: 'la_shuttle', k: 'la', n: 'Shuttle Run', u: 'Stufe/Bahn', fmt: 'shuttle', t: { M: R('8/5 7/2 5/5 4/1', '8/5 7/2 5/5 4/1', '8/9 7/6 6/5 5/3', '8/9 7/6 6/5 5/3', '9/9 8/10 7/5 6/2', '9/9 8/10 7/5 6/2', '11/4 9/10 8/3 6/9', '11/4 9/10 8/3 6/9') } },
   { id: 'la_60', k: 'la', n: '60-m-Lauf', u: 's', lo: 1, t: { M: R('10 10.5 11 12', '9.5 10 10.5 11.5', '9 9.5 10 11', '8.5 9 9.5 10.5', '8 8.5 9 10', '8 8.5 9 10', '8 8.5 9 10', '8 8.5 9 10') } },
   { id: 'la_100', k: 'la', n: '100-m-Lauf', u: 's', lo: 1, t: { M: R('15.5 16 16.5 17.5', '15 15.5 16 17', '14.5 15 15.5 16.5', '14 14.5 15 16', '13.5 14 14.5 15.5', '13.5 14 14.5 15.5', '13 13.5 14 15', '13 13.5 14 15') } },
@@ -73,6 +74,7 @@ const TUR = {
 // Schwimmen
 const SW = {
   fahrt: { n: 'Fahrtenschwimmer (ab 9 J.)', ex: ['15 Min. Dauerschwimmen', '10 m Streckentauchen', 'Tieftauchen (ca. 2 m, 2,5 kg)', '50 m Rückenschwimmen ohne Armtätigkeit', 'Kopfsprung (1 m) oder Sprung (3 m)', '10 Baderegeln'] },
+  helfer: { n: 'Helferschein (ab 13 J.)', ex: ['100 m Schwimmen in Alltagskleidung', '15 m Streckentauchen', 'Tieftauchen: 2× ca. 2,5 kg heraufholen (insgesamt 5 min)', '3 Teller/Ringe bei einem Tauchversuch heraufholen', 'Paketsprung aus 2–3 m Höhe', 'Retten: je 25 m Kopf-, Achsel- und Fesselgriff (gleich schwere Person)', '50 m Ziehen einer gleich schweren Person', 'Befreiungs- und Bergegriffe', 'Kenntnis der Rettungsgeräte und der Selbstrettung', 'Erste Hilfe bei Wasserunfällen, Wiederbelebung', 'Kenntnisse zum Wasserrettungswesen'] },
   all: { n: 'Allroundschwimmer (ab 11 J.)', ex: ['200 m in zwei Lagen (100 m Brust, 100 m Rücken)', '100 m in beliebigem Stil in 2:30', '10 m Streckentauchen', 'Tieftauchen (ca. 2 m)', '25 m Transportieren einer gleich schweren Person', 'Selbstrettung', '10 Baderegeln'] }
 };
 
@@ -89,4 +91,22 @@ const GEO_TYPES = [
 const STATUS = {
   sport: [['ok', 'anwesend'], ['fehlt', 'fehlt'], ['bef', 'befreit'], ['vk', 'verletzt / krank'], ['kg', 'kein Turngewand']],
   geo: [['ok', 'da'], ['fehlt', 'nicht da']]
+};
+
+// Eingabearten (Strecke oder Runden)
+const MODES = {
+  kf_lauf: [{ l: 'Strecke (m)' }, { l: 'Runden,Hütchen', hint: 'z. B. 27,3 = 27 Runden + 3 Hütchen (Runde 60 m, Hütchen 10 m)', conv: s => { const p = s.split(','); const R = +p[0], H = p[1] ? +p[1] : 0; if (isNaN(R) || isNaN(H) || H > 5) return null; return R * 60 + H * 10; } }],
+  la_cooper: [{ l: 'Strecke (m)' }, { l: 'Runden (à 230 m)', hint: 'auch Viertelrunden: ¼ ½ ¾', conv: s => { const v = num(s); return v == null ? null : v * 230; }, extra: [['¼', ',25'], ['½', ',5'], ['¾', ',75']] }]
+};
+const PIZZA = { 1: 12, 2: 12, 3: 12.5, 4: 12.5, 5: 13, 6: 13, 7: 13, 8: 13 }; // Runden à 230 m
+function extraInfo(d, raw) {
+  const m = num(raw); if (m == null) return '';
+  if (d.id === 'kf_lauf') { const R = Math.floor(m / 60), H = Math.round((m - R * 60) / 10); return H >= 6 ? '' : ` (${R} R. + ${H} H.)`; }
+  if (d.id === 'la_cooper') return ` (${(m / 230).toFixed(2).replace('.', ',').replace(/0$/, '')} R.)`;
+  return '';
+}
+// BMI-Referenz (Kromeyer-Hauschild/AGA): [P10, P90, P97, P99,5] je Alter am Geburtstag
+const BMI_REF = {
+  M: { 10: [14.6, 20.6, 23.4, 28.4], 11: [15.0, 21.5, 24.5, 30.1], 12: [15.4, 22.3, 25.5, 31.4], 13: [15.9, 23.0, 26.2, 32.1], 14: [16.5, 23.7, 26.9, 32.6], 15: [17.0, 24.4, 27.5, 33.0], 16: [17.6, 24.9, 28.0, 33.1], 17: [18.1, 25.5, 28.4, 33.2] },
+  W: { 10: [14.5, 20.8, 23.5, 28.2], 11: [14.9, 21.6, 24.5, 29.4], 12: [15.4, 22.5, 25.5, 30.5], 13: [16.1, 23.3, 26.4, 31.3], 14: [16.7, 24.1, 27.0, 31.7], 15: [17.3, 24.6, 27.5, 31.9], 16: [17.8, 25.1, 28.0, 32.5], 17: [18.3, 25.8, 28.8, 33.6] }
 };
