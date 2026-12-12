@@ -20,3 +20,9 @@ UPDATE AUF EINE NEUE VERSION
 DATEN SICHERN
 - Einstellungen und Daten > "Sicherung speichern" > in OneDrive speichern.
 - Excel: in der Klasse "Excel erstellen" > OneDrive wählen.
+
+=== Update auf Version 3 ===
+1. Entpacke die ZIP. Öffne dein GitHub-Repository "notenbox" -> Add file -> Upload files.
+2. Ziehe den INHALT des Ordners "notenbox" hinein (alle Dateien und Ordner). Gleiche Namen werden überschrieben, nichts muss gelöscht werden.
+3. Commit changes. Nach 1-2 Minuten die App am Handy schließen und neu öffnen (bei Bedarf einmal neu laden).
+Keine Neuinstallation nötig, deine Daten bleiben erhalten.

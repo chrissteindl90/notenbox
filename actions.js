@@ -43,13 +43,42 @@ function examForm(c, e) {
 const actions = {
   nav: p => nav(p),
   setSem: ({ v }) => { db.ui.sem = +v; save(); render(); },
-  attSubj: ({ v }) => { ui.att.subj = v; render(); },
-  attTap: (sid, el) => {
-    const c = cls(location.hash.split('/')[2]); const key = ui.att.date + '|' + ui.att.subj; c.att = c.att || {}; const day = c.att[key] = c.att[key] || {};
-    const list = STATUS[ui.att.subj].map(x => x[0]); const i = list.indexOf(day[sid] || 'ok'); const nx = list[(i + 1) % list.length];
-    if (nx === 'ok') delete day[sid]; else day[sid] = nx; save(); render();
+  attSubj: ({ v }) => { ui.att.subj = v; ui.as.sid = null; render(); },
+  attTab: ({ v }) => { ui.att.tab = v; ui.as.sid = null; render(); },
+  asSid: sid => { ui.as.sid = sid || null; render(); window.scrollTo(0, 0); },
+  cmSubj: ({ v }) => { ui.cm = v; render(); },
+  goSub: p => { const c = curClass(); if (c) { const sb = ui.cm || subjs(c)[0]; ui.att.subj = sb; ui.ue.subj = sb; ui.show.subj = sb; ui.as.sid = null; if (/\/att$/.test(p)) ui.att.tab = 'in'; } nav(p); },
+  attTap: sid => {
+    const c = curClass(), subj = ui.att.subj, key = ui.att.date + '|' + subj; c.att = c.att || {}; const day = c.att[key] = c.att[key] || {};
+    const list = STATUS[subj].map(x => x[0]); const eff = effStatus(c, subj, ui.att.date, sid); const nx = list[(list.indexOf(eff) + 1) % list.length];
+    if (nx === 'ok' && rangeStatus(c, subj, ui.att.date, sid) == null) delete day[sid]; else day[sid] = nx; save(); render();
   },
-  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
+  openRange: sid => {
+    const c = curClass(), subj = ui.att.subj; let opts = STATUS[subj].filter(x => x[0] === 'bef' || x[0] === 'vk'); if (!opts.length) opts = STATUS[subj].filter(x => x[0] !== 'ok');
+    openFormSheet(`<h2>Zeitraum eintragen</h2>${sid ? `<p><b>${esc(stud(c, sid).n)}</b></p>` : `<label>Person <select name="sid">${c.st.map(s => `<option value="${s.id}">${esc(s.n)}</option>`).join('')}</select></label>`}
+      <label>Status <select name="st">${opts.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label>von <input type="date" name="f" value="${todayStr()}"></label><label>bis <input type="date" name="t" value="${todayStr()}"></label>
+      <p class="muted small">In dieser Zeit steht die Person bei der Anwesenheit automatisch auf diesem Status (einzeln änderbar). In der Auswertung zählt es nur für gespeicherte Stunden.</p>`,
+    v => { const f = v('f'), t = v('t'); if (!f || !t || t < f) { toast('Zeitraum prüfen'); return false; } (c.rng = c.rng || []).push({ id: uid(), sid: sid || v('sid'), subj, from: f, to: t, st: v('st') }); save(); render(); });
+  },
+  delRange: id => { const c = curClass(); c.rng = (c.rng || []).filter(r => r.id !== id); save(); render(); },
+  menu: () => {
+    const c = curClass(), it = [];
+    if (c) it.push(['Excel für diese Klasse erstellen', 'exportXlsx', c.id], ['Schülerliste und Fächer bearbeiten', 'nav', `c/${c.id}/edit`], ['Einstellungen dieser Klasse', 'nav', `c/${c.id}/cset`]);
+    it.push(['Sport-Werte als Excel', 'exportWerte'], ['Sicherung speichern (Datei + Excel)', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set'], ['Startseite', 'nav', '']);
+    overlay(`<h2>Menü</h2>${it.map(([l, a, p]) => `<button class="btn sec" ${A(a, p)}>${l}</button>`).join('')}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); });
+  },
+  backupAll: async () => {
+    try {
+      await loadScript('exceljs.min.js'); const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox'; const names = new Set();
+      sortCls(db.classes).forEach(c => { let n = (c.name + (c.arch ? ' arch' : '')).replace(/[\\\/?*\[\]:]/g, '').slice(0, 10); while (names.has(n)) n += '+'; names.add(n); buildClassSheets(wb, c, n + ' '); });
+      const d = todayStr(), files = [new File([JSON.stringify(db)], `Notenbox_Sicherung_${d}.json`, { type: 'application/json' }), new File([await wb.xlsx.writeBuffer()], `Notenbox_Gesamt_${d}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })];
+      if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: 'Notenbox Sicherung' }); } catch (e) { if (e.name === 'AbortError') return; throw e; } }
+      else files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
+      db.lastBackup = todayStr(); save(); toast('Sicherung erstellt'); render();
+    } catch (e) { console.error(e); toast('Sicherung fehlgeschlagen'); }
+  },
+  exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
   sportEnter: ({ s, d }) => {
     const c = curClass(), sm = sem() || 1, sp = S(c, sm), st = stud(c, s), dd = discOf(d);
@@ -61,13 +90,13 @@ const actions = {
         const rb = rawBest(dd, vals); if (rb == null) return ''; const f = gradeOf(dd, c.jg, st.s, rb);
         const pz = dd.pizza && num(rb) >= PIZZA[c.jg] * 230 ? ' · <b>🍕 Pizza!</b>' : ''; return `Bester Versuch: <b>${esc(rb)} ${esc(dd.u || '')}${esc(extraInfo(dd, rb))}</b>${pz}${f ? ` · Note ${f.g} · <b>${fmt(f.v)}</b>` : ' · (keine Werte für Note hinterlegt)'}`;
       },
-      onSave: vals => { sp.res[s] = sp.res[s] || {}; if (vals.length) sp.res[s][d] = vals; else delete sp.res[s][d]; save(); }
+      onSave: vals => { sp.res[s] = sp.res[s] || {}; if (vals.length) { sp.res[s][d] = vals; stamp(c, sm, s, d); } else delete sp.res[s][d]; save(); }
     });
   },
-  rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1); sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) delete sp.rate[s][d]; else sp.rate[s][d] = i; save(); render(); },
+  rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1); sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) delete sp.rate[s][d]; else { sp.rate[s][d] = i; stamp(c, sem() || 1, s, d); } save(); render(); },
   turTab: ({ v }) => { ui.tur = v; render(); },
-  turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) delete o[k]; else o[k] = 1; save(); render(); },
-  swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) delete o[k]; else o[k] = 1; save(); render(); },
+  turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) delete o[k]; else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); },
+  swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) delete o[k]; else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
   newExam: id => examForm(cls(id), null),
   editExam: ({ c, e }) => examForm(cls(c), G(cls(c)).ex.find(x => x.id === e)),
   delExam: ({ c, e }) => { if (confirm('Diese Leistung mit allen Ergebnissen löschen?')) { const cc = cls(c); G(cc).ex = G(cc).ex.filter(x => x.id !== e); save(); nav(`c/${c}/geo`); } },
@@ -76,15 +105,15 @@ const actions = {
     openKeypad({
       title: st.n, sub: `${ex.title} · ${ex.max} Punkte`, unit: 'Punkte', multi: false, vals: ex.r[s] != null && ex.r[s] !== '' ? [String(ex.r[s])] : [],
       preview: vals => { if (!vals.length) return ''; const tmp = Object.assign({}, ex, { r: { x: vals[0] } }); const p = num(vals[0]); if (p == null) return ''; if (p > ex.max) return '<span class="warn">mehr als die Maximalpunkte</span>'; const f = fineGrade(p, ex.cuts.map(Number), 0, +ex.max); return `Note ${f.g} · <b>${fmt(f.v)}</b>`; },
-      onSave: vals => { if (vals.length) ex.r[s] = vals[0]; else delete ex.r[s]; save(); }
+      onSave: vals => { if (vals.length) { ex.r[s] = vals[0]; stamp(c, ex.sem, s, 'ex_' + e); } else delete ex.r[s]; save(); }
     });
   },
-  examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) delete ex.r[s]; else ex.r[s] = v; save(); render(); },
+  examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) delete ex.r[s]; else { ex.r[s] = v; stamp(c, ex.sem, s, 'ex_' + e); } save(); render(); },
   maEnter: ({ s, subj }) => {
     const c = curClass(), sm = sem() || 1, st = stud(c, s); const m = subj === 'geo' ? G(c).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
     openKeypad({ title: st.n, sub: `Mitarbeit ${subj === 'geo' ? 'GEO' : 'Sport'} · ${sm}. Semester`, multi: false, vals: m[sm][s] != null && m[sm][s] !== '' ? [String(m[sm][s]).replace('.', ',')] : [],
       preview: vals => { const n = vals.length ? num(vals[0]) : null; return n == null ? '' : (n < 1 || n > 5 ? '<span class="warn">Note zwischen 1 und 5</span>' : `Mitarbeit <b>${fmt(n)}</b>`); },
-      onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null) delete m[sm][s]; else m[sm][s] = Math.min(5, Math.max(1, n)); save(); } });
+      onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null) delete m[sm][s]; else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
   },
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
   ueSex: ({ v }) => { ui.ue.sex = v; render(); },
@@ -102,7 +131,6 @@ const actions = {
   },
 
   attDone: () => { const c = curClass(); const key = ui.att.date + '|' + ui.att.subj; c.att = c.att || {}; c.att[key] = c.att[key] || {}; save(); toast('Stunde gespeichert'); render(); },
-  asSubj: ({ v }) => { ui.as.subj = v; render(); },
   asMode: ({ v }) => { ui.as.mode = v; render(); },
   pickPhoto: () => document.getElementById('photo').click(),
   addCustom: cat => {
@@ -122,7 +150,7 @@ const actions = {
       if (art === 'rate') d.rate = 1; else if (art === 'lo') d.lo = 1;
       const all = document.querySelector('.ov [name=all]').checked, jgs = all ? [1, 2, 3, 4, 5, 6, 7, 8] : [c.jg];
       if (!d.rate) ['m', 'w'].forEach(p => { const t = [0, 1, 2, 3].map(i => v(p + i).trim()); if (t.every(x => num(x) != null)) jgs.forEach(j => { db.thr[d.id + '|' + p.toUpperCase() + '|' + j] = t; }); });
-      db.custom.push(d); DISCS.push(d); ui.sport.cat = d.k; ui.sport.disc = d.id; save(); render();
+      db.custom.push(d); DISCS.push(d); ui.sport.cat = d.k; ui.sport.disc = d.id; save(); toast('Test angelegt – gilt für alle Klassen'); render();
     });
   },
   delCustom: id => { if (!confirm('Diesen eigenen Test löschen? Eingetragene Werte sind dann nicht mehr sichtbar.')) return; db.custom = db.custom.filter(x => x.id !== id); const i = DISCS.findIndex(x => x.id === id); if (i >= 0) DISCS.splice(i, 1); Object.keys(db.thr).filter(k => k.startsWith(id + '|')).forEach(k => delete db.thr[k]); ui.wz.disc = null; ui.sport.disc = null; save(); render(); },
@@ -160,10 +188,10 @@ const actions = {
     if (!(g.cuts[0] > g.cuts[1] && g.cuts[1] > g.cuts[2] && g.cuts[2] > g.cuts[3])) return toast('Standardskala: Grenzen müssen absteigen');
     let n = 0, tot = 0; db.classes.forEach(c => c.st.forEach(s => { const a = geoCalc(c, 0, s, old).L, b = geoCalc(c, 0, s, g).L; if (a != null) { tot++; if (Math.abs(a - b) > 0.049) n++; } }));
     if (!confirm(`Mit den neuen Einstellungen ändern sich ${n} von ${tot} GEO-Leistungsnoten (alle Klassen). Übernehmen?`)) return;
-    db.cfg.geo = g; db.cfg.sport.split = [+val('sl'), +val('sm')]; save(); toast('Gespeichert'); nav('');
+    db.cfg.geo = g; db.cfg.sport.split = [+val('sl'), +val('sm')]; db.cfg.sem2 = { d: +val('s2d') || 1, m: +val('s2m') || 2 }; db.cfg.bkDays = +val('bkd') || 7; save(); toast('Gespeichert'); nav('');
   },
-  backup: async () => { const b = new Blob([JSON.stringify(db)], { type: 'application/json' }); await shareFile(b, 'Notenbox_Sicherung_' + todayStr() + '.json'); },
-  restore: () => document.getElementById('rfile').click(),
+  backup: () => actions.backupAll(),
+  restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
   wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?') && confirm('Wirklich? Mache vorher eine Sicherung.')) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
   exportXlsx: id => exportXlsx(cls(id))
 };
@@ -178,7 +206,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (ui.form) { if (t.id === 'fname') ui.form.name = t.value; else if (t.id === 'fyear') ui.form.year = t.value; else if (t.classList.contains('nm')) ui.form.st[+t.dataset.i].n = t.value; else if (t.classList.contains('bd')) ui.form.st[+t.dataset.i].b = t.value; }
-  if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
+  if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; stamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
@@ -198,14 +226,16 @@ document.addEventListener('change', async e => {
     } catch (x) { toast('Datei konnte nicht gelesen werden'); }
     t.value = '';
   } else if (t.id === 'rfile' && t.files[0]) {
-    try {
-      const d = JSON.parse(await t.files[0].text()); if (!d || !Array.isArray(d.classes)) throw 0;
-      if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
-      localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); save(); toast('Sicherung eingespielt'); nav('');
-    } catch (x) { toast('Das ist keine gültige Notenbox-Sicherung'); }
-    t.value = '';
+    await doRestore(t.files[0]); t.value = '';
   }
 });
+async function doRestore(file) {
+  try {
+    const d = JSON.parse(await file.text()); if (!d || !Array.isArray(d.classes)) throw 0;
+    if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
+    localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
+  } catch (x) { toast('Das ist keine gültige Notenbox-Sicherung'); }
+}
 
 function addParsed(rows) {
   let n = 0;
@@ -231,25 +261,54 @@ const _ls = {};
 function loadScript(src) { return _ls[src] || (_ls[src] = new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => { delete _ls[src]; no(new Error('load ' + src)); }; document.head.appendChild(e); })); }
 
 /* ---------- Foto / Screenshot einlesen (Texterkennung am Gerät) ---------- */
+function prepOcr(bmp) {
+  let sc = Math.max(bmp.width, bmp.height) < 1800 ? Math.min(3, 2200 / Math.max(bmp.width, bmp.height)) : Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
+  const W = Math.round(bmp.width * sc), H = Math.round(bmp.height * sc), pad = 30;
+  const cv = document.createElement('canvas'); cv.width = W + 2 * pad; cv.height = H + 2 * pad;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.imageSmoothingQuality = 'high'; cx.drawImage(bmp, pad, pad, W, H);
+  const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data, n = cv.width * cv.height, g = new Uint8Array(n); let sum = 0;
+  for (let k = 0; k < n; k++) { const v = (d[4 * k] * 0.3 + d[4 * k + 1] * 0.59 + d[4 * k + 2] * 0.11) | 0; g[k] = v; sum += v; }
+  // dunkles Design -> invertieren (Rand der Bildfläche beurteilen, Padding zählt nicht)
+  let ss = 0, sn = 0; for (let y = pad; y < pad + H; y += 3) for (let x = pad; x < pad + W; x += 3) { ss += g[y * cv.width + x]; sn++; }
+  if (ss / sn < 120) for (let k = 0; k < n; k++) g[k] = 255 - g[k];
+  // Otsu
+  const hist = new Array(256).fill(0); for (let k = 0; k < n; k++) hist[g[k]]++;
+  let tot = n, sumA = 0; for (let t = 0; t < 256; t++) sumA += t * hist[t];
+  let wB = 0, sB = 0, mx = 0, th = 128; for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sumA - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > mx) { mx = v; th = t; } }
+  th = Math.min(210, th + 12);
+  const w = cv.width, h = cv.height, bw = new Uint8Array(n); for (let k = 0; k < n; k++) bw[k] = g[k] < th ? 1 : 0;
+  // lange Linien (Tabellenraster) entfernen
+  const minH = Math.round(w * 0.12), minV = Math.round(h * 0.06);
+  for (let y = 0; y < h; y++) { let x = 0; while (x < w) { if (!bw[y * w + x]) { x++; continue; } let e = x; while (e < w && bw[y * w + e]) e++; if (e - x >= minH) for (let q = x; q < e; q++) bw[y * w + q] = 2; x = e; } }
+  for (let x = 0; x < w; x++) { let y = 0; while (y < h) { if (!bw[y * w + x]) { y++; continue; } let e = y; while (e < h && bw[e * w + x]) e++; if (e - y >= minV) for (let q = y; q < e; q++) bw[q * w + x] = 2; y = e; } }
+  for (let k = 0; k < n; k++) { const v = bw[k] === 1 ? 0 : 255; d[4 * k] = d[4 * k + 1] = d[4 * k + 2] = v; d[4 * k + 3] = 255; }
+  cx.putImageData(im, 0, 0); return cv;
+}
+function parseOcrText(text) {
+  return text.split(/\r?\n/).map(l => {
+    let d = ''; const dm = l.match(/(\d{1,2})\s*[.,]\s*(\d{1,2})\s*[.,]\s*(\d{4}|\d{2})\b/); if (dm) { d = `${dm[1]}.${dm[2]}.${dm[3]}`; l = l.replace(dm[0], ' '); }
+    let sx = ''; const sm = l.match(/(?:^|[\s|])([MWmw])(?=[\s|]|$)/); if (sm) { sx = sm[1]; l = l.slice(0, sm.index) + ' ' + l.slice(sm.index + sm[0].length); }
+    l = l.replace(/^[\s\d.)\-–|_•*:]+/, '').replace(/[^A-Za-zÀ-ÿ'’\- ]/g, ' ').replace(/\s+/g, ' ').trim();
+    l = l.split(' ').filter(t => t.length > 1 || /^[A-ZÄÖÜ]$/.test(t) && false).filter(t => !/^\d?[A-Za-z]{1,2}\d?$/.test(t) || t.length > 2).join(' ');
+    if (/^(name|namen|nr|schüler|nachname|lfd)\b/i.test(l) && !d) return null;
+    return l.length >= 3 && /\s/.test(l) ? [l, sx, d] : null;
+  }).filter(Boolean);
+}
 async function ocrImage(file) {
   const ov = overlay('<h2>Text wird erkannt …</h2><p class="muted">Das kann ein bis zwei Minuten dauern. Das Bild bleibt auf deinem Handy.</p><div class="prog"><div id="pb"></div></div><p id="pt" class="muted small">Start</p>');
   try {
     await loadScript('tess/tesseract.min.js');
-    const bmp = await createImageBitmap(file); const sc = Math.min(1, 2600 / Math.max(bmp.width, bmp.height));
-    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc);
-    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const cv = prepOcr(await createImageBitmap(file));
     const base = new URL('tess/', location.href).href;
     const w = await Tesseract.createWorker('deu', 1, { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang', gzip: true, workerBlobURL: false,
       logger: m => { const p = document.getElementById('pb'), t = document.getElementById('pt'); if (p && m.progress != null) p.style.width = Math.round(m.progress * 100) + '%'; if (t) t.textContent = m.status; } });
+    await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
     const r = await w.recognize(cv); await w.terminate(); ov.remove();
-    const rows = r.data.text.split(/\r?\n/).map(l => {
-      let d = ''; const dm = l.match(/(\d{1,2})[.,](\d{1,2})[.,](\d{2,4})/); if (dm) { d = `${dm[1]}.${dm[2]}.${dm[3]}`; l = l.replace(dm[0], ' '); }
-      let sx = ''; const sm = l.match(/\s([MWmw])\s*$/); if (sm) { sx = sm[1]; l = l.replace(/\s[MWmw]\s*$/, ''); }
-      l = l.replace(/^[\s\d.)\-–|_•*:]+/, '').replace(/[^A-Za-zÀ-ÿ'’\- ]/g, ' ').replace(/\s+/g, ' ').trim();
-      return l.length >= 3 ? [l, sx, d] : null;
-    }).filter(Boolean);
+    const rows = parseOcrText(r.data.text);
     if (!rows.length) return toast('Es wurde kein Text erkannt. Bitte ein schärferes, gerades Bild versuchen.');
-    addParsed(rows);
+    const txt = rows.map(x => [x[0], x[1], x[2]].join('; ')).join('\n');
+    openFormSheet(`<h2>Erkannte Liste prüfen</h2><p class="muted small">Eine Person pro Zeile: Name; M/W; Geburtsdatum. Hier kannst du Fehler direkt korrigieren oder Zeilen löschen.</p><textarea name="t" rows="12">${esc(txt)}</textarea>`,
+      v => { const rr = v('t').split(/\r?\n/).map(l => l.split(/[;\t]/).map(x => x.trim())).filter(a => a[0] && a[0].length > 1).map(a => [a[0], a[1] || '', a[2] || '']); if (!rr.length) return false; addParsed(rr); });
   } catch (e) { console.error(e); ov.remove(); toast('Texterkennung nicht möglich: ' + (e.message || e)); }
 }
 
@@ -262,7 +321,7 @@ async function shareFile(blob, name) {
 const GC = { 1: 'FFC6EFCE', 2: 'FFE2F0D9', 3: 'FFFFF2CC', 4: 'FFF8CBAD', 5: 'FFF4B6B6' };
 function mkSheet(wb, o) {
   const nc = o.headers.length, hr = o.groups ? 3 : 2;
-  const ws = wb.addWorksheet(o.name, { views: [{ state: 'frozen', xSplit: 1, ySplit: hr }] });
+  const ws = wb.addWorksheet((_pre + o.name).slice(0, 31), { views: [{ state: 'frozen', xSplit: 1, ySplit: hr }] });
   ws.addRow([o.title]); ws.mergeCells(1, 1, 1, Math.max(nc, 4)); ws.getCell(1, 1).font = { bold: true, size: 14, color: { argb: 'FF14539A' } }; ws.getRow(1).height = 24;
   const thin = { style: 'thin', color: { argb: 'FFD3DAE2' } }, bd = { top: thin, bottom: thin, left: thin, right: thin };
   if (o.groups) {
@@ -285,9 +344,10 @@ function mkSheet(wb, o) {
   return ws;
 }
 const numOrRaw = v => (v != null && /^[\d.,]+$/.test(String(v).trim()) ? num(v) : (v ?? ''));
-async function exportXlsx(c) {
-  try { await loadScript('exceljs.min.js'); } catch (e) { return toast('Excel-Baustein konnte nicht geladen werden'); }
-  const sm = sem(), lab = sm ? sm + '. Semester' : 'Jahr', sp1 = sm || 1, sp = S(c, sp1), wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox';
+let _pre = '';
+function buildClassSheets(wb, c, pre) {
+  _pre = pre || '';
+  const sm = sem(), lab = sm ? sm + '. Semester' : 'Jahr', sp1 = sm || 1, sp = S(c, sp1);
   const head = t => `${t} · ${c.name} · ${c.year || ''} · ${lab}`;
   if (has(c, 'sport')) {
     mkSheet(wb, { name: 'Sport Gesamt', title: head('Sport – Gesamtübersicht'), headers: ['Name', 'M/W', ...CATS.map(k => k.n), 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'],
@@ -314,12 +374,42 @@ async function exportXlsx(c) {
     mkSheet(wb, { name: 'GEO', title: head('GEO'), headers: ['Name', 'M/W', ...ex.flatMap(e => [e.title + (e.mode === 'pts' ? ' (Punkte)' : ''), 'Note']), 'Plusaufgaben', 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'], grade: gi,
       rows: c.st.map(s => { const r = geoAll(c, sm, s); return [s.n, s.s, ...ex.flatMap(e => { const v = (e.r || {})[s.id]; const g = examGrade(e, s.id); return [e.mode === 'pts' ? numOrRaw(v) : (v != null ? ({ r4: RATE[v - 1], r5: ['++', '+', '○', '−', '−−'][v - 1], grade: v }[e.mode] ?? '') : ''), g == null ? '' : r1(g)]; }), r.r.plus, r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
   }
-  const [y0, y1] = schoolYearRange(c); const cnt = (sub, st, sid) => Object.keys(c.att || {}).filter(k => { const p = k.split('|'); return p[1] === sub && p[0] >= y0 && p[0] <= y1 && c.att[k][sid] === st; }).length;
-  const subs = subjs(c); const aCols = []; subs.forEach(sb => STATUS[sb].forEach(([k, l]) => aCols.push([sb, k, (sb === 'geo' ? 'GEO: ' : 'Sport: ') + l])));
-  const hours = sb => Object.keys(c.att || {}).filter(k => { const p = k.split('|'); return p[1] === sb && p[0] >= y0 && p[0] <= y1; }).length;
-  mkSheet(wb, { name: 'Anwesenheit', title: `Anwesenheit · ${c.name} · Schuljahr ${c.year || ''} (${subs.map(sb => (sb === 'geo' ? 'GEO' : 'Sport') + ': ' + hours(sb) + ' Stunden').join(', ')})`, headers: ['Name', 'M/W', ...aCols.map(x => x[2])], rows: c.st.map(s => [s.n, s.s, ...aCols.map(([sb, k]) => k === 'ok' ? hours(sb) - STATUS[sb].filter(x => x[0] !== 'ok').reduce((a, x) => a + cnt(sb, x[0], s.id), 0) : cnt(sb, k, s.id))]) });
+  const [y0, y1] = schoolYearRange(c), subs = subjs(c), acs = {}; subs.forEach(sb => { acs[sb] = attCounts(c, sb, y0, y1); });
+  const aCols = []; subs.forEach(sb => STATUS[sb].forEach(([k, l]) => aCols.push([sb, k, (sb === 'geo' ? 'GEO: ' : 'Sport: ') + l])));
+  const hrs = sb => acs[sb].days.length;
+  mkSheet(wb, { name: 'Anwesenheit', title: `Anwesenheit · ${c.name} · Schuljahr ${c.year || ''} (${subs.map(sb => (sb === 'geo' ? 'GEO' : 'Sport') + ': ' + hrs(sb) + ' Stunden').join(', ')})`, headers: ['Name', 'M/W', ...aCols.map(x => x[2]), ...subs.map(sb => (sb === 'geo' ? 'GEO' : 'Sport') + ': anwesend %')], widths: [26, 7],
+    rows: c.st.map(s => [s.n, s.s, ...aCols.map(([sb, k]) => acs[sb].res[s.id][k]), ...subs.map(sb => hrs(sb) ? Math.round(100 * acs[sb].res[s.id].ok / hrs(sb)) : '')]) });
+}
+async function exportXlsx(c) {
+  try { await loadScript('exceljs.min.js'); } catch (e) { return toast('Excel-Baustein konnte nicht geladen werden'); }
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox'; buildClassSheets(wb, c, '');
   const buf = await wb.xlsx.writeBuffer();
   await shareFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Notenbox_${c.name}_${todayStr()}.xlsx`);
+}
+
+/* ---------- Sport-Werte als Excel ---------- */
+async function exportWerte() {
+  try { await loadScript('exceljs.min.js'); } catch (e) { return toast('Excel-Baustein konnte nicht geladen werden'); }
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox'; const ws = wb.addWorksheet('Sport-Werte', { views: [{ state: 'frozen', ySplit: 3 }] });
+  const fill = a => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: a } }), thin = { style: 'thin', color: { argb: 'FFD3DAE2' } }, bd = { top: thin, bottom: thin, left: thin, right: thin };
+  ws.addRow(['Sport-Werte (Notengrenzen) · Stand ' + fmtDate(todayStr())]); ws.mergeCells(1, 1, 1, 14); ws.getCell(1, 1).font = { bold: true, size: 14, color: { argb: 'FF14539A' } };
+  const g = ws.addRow(['', '', '', '', 'M (Burschen)', '', '', '', '', 'W (Mädchen)', '', '', '', '']); ws.mergeCells(2, 5, 2, 9); ws.mergeCells(2, 10, 2, 14);
+  const h = ws.addRow(['Disziplin', 'Einheit', 'Richtung', 'Klasse', 'Note 1', 'Note 2', 'Note 3', 'Note 4', 'Note 5', 'Note 1', 'Note 2', 'Note 3', 'Note 4', 'Note 5']);
+  [g, h].forEach(r => r.eachCell({ includeEmpty: true }, c => { c.fill = fill('FF14539A'); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = bd; }));
+  const band = ['FFDFF3E3', 'FFD5E0F3', 'FFFDE6CF'];
+  CATS.forEach((k, ki) => {
+    const ds = DISCS.filter(d => d.k === k.id && !d.rate && d.special !== 'sw' && d.special !== 'bmi' && d.special !== 'jong'); const extra = DISCS.filter(d => d.k === k.id && (d.rate || d.special === 'sw' || d.special === 'jong'));
+    const br = ws.addRow([k.n]); ws.mergeCells(br.number, 1, br.number, 14); br.getCell(1).font = { bold: true, size: 13 }; br.getCell(1).fill = fill(band[ki % 3]); br.height = 22;
+    ds.forEach(d => { for (let jg = 1; jg <= 8; jg++) {
+      const cell = sx => { const t = thrOf(d, sx, jg); if (!t || t.some(x => x === '' || x == null)) return ['', '', '', '', '']; return [...t.map(numOrRaw), (d.lo ? 'über ' : 'unter ') + t[3]]; };
+      const m = cell('M'), w = cell('W'); if (m[0] === '' && w[0] === '') continue;
+      const r = ws.addRow([jg === 1 ? d.n : '', jg === 1 ? (d.u || '') : '', jg === 1 ? (d.lo ? 'weniger ist besser' : 'mehr ist besser') : '', jg + '. Klasse', ...m, ...w]);
+      r.eachCell({ includeEmpty: true }, (c, i) => { c.border = bd; c.alignment = { horizontal: i <= 3 ? 'left' : 'center' }; if (i === 1) c.font = { bold: true }; });
+    } });
+    extra.forEach(d => { const r = ws.addRow([d.n, '', d.special === 'sw' ? 'Abzeichen (Liste in der App)' : d.special === 'jong' ? 'Ziel je Klasse: ' + [1, 2, 3, 4, 5, 6, 7, 8].map(j => j + '.Kl ' + JONG[j][1]).join(', ') : 'Bewertung ++ / + / − / −−']); ws.mergeCells(r.number, 3, r.number, 14); r.getCell(1).font = { bold: true }; });
+  });
+  ws.columns.forEach((c, i) => { c.width = i === 0 ? 30 : i === 2 ? 20 : 10; });
+  await shareFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Notenbox_Sport-Werte_${todayStr()}.xlsx`);
 }
 
 /* ---------- Start ---------- */

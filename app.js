@@ -24,6 +24,27 @@ function S(c, sm) { c.sp = c.sp || {}; const o = c.sp[sm] = c.sp[sm] || { res: {
 const subjs = c => c.subj || ['sport', 'geo'];
 const has = (c, k) => subjs(c).includes(k);
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
+const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
+const dtl = (c, sm, sid, key) => { const d = (c.dts || {})[sm + '|' + sid + '|' + key]; return d ? `<br><small class="dt">eingetragen ${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}</small>` : ''; };
+const sortCls = a => a.slice().sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true, sensitivity: 'base' }));
+function rangeStatus(c, subj, date, sid) { const r = (c.rng || []).find(x => x.sid === sid && x.subj === subj && date >= x.from && date <= x.to); return r ? r.st : null; }
+function effStatus(c, subj, date, sid) { const d = (c.att || {})[date + '|' + subj]; if (d && d[sid] != null) return d[sid]; return rangeStatus(c, subj, date, sid) || 'ok'; }
+const isoD = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function schoolYearRange(c) {
+  const m = (c.year || '').match(/(\d{4})/); const n = new Date(); const y = m ? +m[1] : (n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1);
+  return [y + '-09-01', (y + 1) + '-08-31'];
+}
+function periodOf(c, mode, from, to) {
+  const [y0, y1] = schoolYearRange(c), y = +y0.slice(0, 4), s2 = db.cfg.sem2 || { d: 1, m: 2 };
+  const start2 = new Date(y + 1, s2.m - 1, s2.d), end1 = new Date(start2); end1.setDate(end1.getDate() - 1);
+  if (mode === 'sem1') return [y0, isoD(end1)]; if (mode === 'sem2') return [isoD(start2), y1]; if (mode === 'range') return [from || y0, to || y1]; return [y0, y1];
+}
+function attCounts(c, subj, from, to) {
+  const keys = Object.keys(c.att || {}).filter(k => { const p = k.split('|'); return p[1] === subj && p[0] >= from && p[0] <= to; }).map(k => k.split('|')[0]).sort();
+  const list = STATUS[subj], res = {};
+  c.st.forEach(s => { const cnt = {}; list.forEach(([k]) => cnt[k] = 0); keys.forEach(d => { const st = effStatus(c, subj, d, s.id); if (cnt[st] != null) cnt[st]++; }); res[s.id] = cnt; });
+  return { days: keys, res };
+}
 function G(c) { c.geo = c.geo || { ex: [], ma: { 1: {}, 2: {} } }; c.geo.ma = c.geo.ma || { 1: {}, 2: {} }; return c.geo; }
 
 /* ---------- Zahlen / Noten ---------- */
@@ -149,7 +170,7 @@ const half = v => v != null && fmt(v).endsWith(',5');
 
 /* ---------- UI Hilfen ---------- */
 function topBar(title, sub, back) {
-  return `<header class="top">${back != null ? `<button class="bk" ${A('nav', back)}>‹</button>` : '<img class="mini" src="icons/icon-192.png" alt="">'}<div class="tt"><div class="sub">${esc(sub || '')}</div><h1>${esc(title)}</h1></div></header>`;
+  return `<header class="top">${back != null ? `<button class="bk" ${A('nav', back)}>‹</button>` : ''}<div class="tt"><div class="sub">${esc(sub || '')}</div><h1>${esc(title)}</h1></div><img class="mini" src="icons/icon-192.png" alt=""><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>`;
 }
 const chips = (arr, sel, act, extra) => `<div class="chips">${arr.map(([v, l]) => `<button class="chip ${String(v) === String(sel) ? 'on' : ''}" ${A(act, Object.assign({ v }, extra || {}))}>${esc(l)}</button>`).join('')}</div>`;
 const semBar = () => chips([[1, '1. Semester'], [2, '2. Semester'], [0, 'Jahr']], sem(), 'setSem');
@@ -201,7 +222,7 @@ function openKeypad(o) {
 }
 
 /* ---------- Router ---------- */
-const ui = { as: { subj: 'sport', mode: 'year', from: '', to: '' }, att: { date: todayStr(), subj: 'sport' }, sport: { cat: 'kf', disc: null }, ue: { subj: 'sport', sex: '', exp: null }, show: { open: {} }, wz: { sex: 'M', cat: 'kf', disc: null, jg: null }, tur: 'B', form: null };
+const ui = { cm: null, as: { mode: 'year', from: '', to: '', sid: null }, att: { date: todayStr(), subj: 'sport', tab: 'in' }, sport: { cat: 'kf', disc: null }, ue: { subj: 'sport', sex: '', exp: null }, show: { open: {}, subj: null }, wz: { sex: 'M', cat: 'kf', disc: null, jg: null }, tur: 'B', form: null };
 const nav = p => { location.hash = '#/' + p; };
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 function render() {
@@ -213,7 +234,6 @@ function render() {
     else if (p[0] === 'new') h = ClassForm(null);
     else if (p[0] === 'c') {
       const c = cls(p[1]); if (!c) { nav(''); return; }
-      db.ui.last = { id: c.id, sub: p[2] || '' };
       const r = p[2];
       if (!r) h = ClassMenu(c);
       else if (r === 'edit') h = ClassForm(c);
@@ -222,7 +242,7 @@ function render() {
       else if (r === 'tur') h = Tur(c, p[3]);
       else if (r === 'sw') h = Swim(c, p[3]);
       else if (r === 'bmi') h = Bmi(c);
-      else if (r === 'attstat') h = AttStat(c);
+      else if (r === 'attstat') { ui.att.tab = 'out'; h = Att(c); }
       else if (r === 'geo') h = p[3] ? GeoExam(c, p[3]) : Geo(c);
       else if (r === 'ma') h = Ma(c, p[3]);
       else if (r === 'ue') h = Uebersicht(c);
@@ -239,31 +259,33 @@ function render() {
 /* ---------- Screens ---------- */
 function Home() {
   ui.form = null;
-  const act = db.classes.filter(c => !c.arch), arch = db.classes.filter(c => c.arch);
-  const last = db.ui.last && cls(db.ui.last.id);
+  const act = sortCls(db.classes.filter(c => !c.arch)), arch = sortCls(db.classes.filter(c => c.arch));
+  const days = db.lastBackup ? Math.floor((Date.now() - new Date(db.lastBackup)) / 864e5) : null, lim = db.cfg.bkDays || 7;
+  const due = db.classes.length && (days == null || days >= lim);
   return `${topBar('Notenbox', 'Sport · GEO')}<main>
-    ${last ? `<button class="card last" ${A('nav', 'c/' + last.id + (db.ui.last.sub ? '/' + db.ui.last.sub : ''))}><div class="sub">Zuletzt verwendet</div><b>${esc(last.name)}</b> · weitermachen ›</button>` : ''}
+    ${due ? `<div class="card due"><b>Sicherung fällig</b><span class="muted small">${days == null ? 'Noch nie gesichert.' : 'Letzte Sicherung vor ' + days + ' Tagen.'}</span><button class="btn" ${A('backupAll')}>Jetzt sichern (OneDrive)</button></div>` : ''}
     ${act.map(c => `<button class="card cl" ${A('nav', 'c/' + c.id)}><b>${esc(c.name)}</b><span>${esc(sexTxt(c))} · ${esc(c.year || '')}</span></button>`).join('') || '<p class="muted">Noch keine Klasse. Lege unten deine erste Klasse an.</p>'}
     <button class="btn" ${A('nav', 'new')}>+ Neue Klasse</button>
-    <button class="btn sec" ${A('nav', 'set')}>Einstellungen und Daten</button>
     ${arch.length ? `<h3>Archiv</h3>${arch.map(c => `<button class="card cl arch" ${A('nav', 'c/' + c.id)}><b>${esc(c.name)}</b><span>${esc(c.year || '')} · archiviert</span></button>`).join('')}` : ''}
-    <p class="muted small">Alle Daten liegen nur auf diesem Handy. Sichere sie regelmäßig unter „Einstellungen und Daten“.</p></main>`;
+    <p class="muted small">Alle Daten liegen nur auf diesem Handy. Sicherung und Einstellungen findest du oben rechts im Menü (drei Striche).</p></main>`;
 }
 
 function ClassMenu(c) {
-  const sp = has(c, 'sport'), ge = has(c, 'geo');
-  const T = (on, a, b, t) => on ? `<button class="tile" ${A('nav', `c/${c.id}/${a}`)}><b>${b}</b><span>${t}</span></button>` : '';
+  const sb = subjs(c); if (!sb.includes(ui.cm)) ui.cm = sb[0]; const cm = ui.cm;
+  const T = (label, a, p) => `<button class="tile" ${A(a, p)}><b>${label}</b></button>`;
+  const go = (label, path) => T(label, 'goSub', path);
   return `${topBar(c.name, `${sexTxt(c)} · ${c.year || ''}${c.arch ? ' · Archiv' : ''}`, '')}<main>
+    ${sb.length > 1 ? chips(sb.map(k => [k, k === 'geo' ? 'GEO' : 'Sport']), cm, 'cmSubj') : ''}
     ${semBar()}
-    <div class="grid">
-      ${T(sp, 'sport', 'Sport', 'Werte eingeben')}${T(ge, 'geo', 'GEO', 'Leistungen, Tests')}
-      ${T(true, 'att', 'Anwesenheit', 'heute eintragen')}${T(true, 'attstat', 'Auswertung', 'Anwesenheit im Zeitraum')}
-      ${T(true, 'ue', 'Übersicht', 'Klasse &amp; Noten')}${T(true, 'show', 'Herzeigen', 'eine Person')}
-      ${T(sp, 'werte', 'Sport-Werte', 'Grenzen zeigen')}${T(sp, 'ma/sport', 'Mitarbeit Sport', 'Note eintragen')}${T(ge, 'ma/geo', 'Mitarbeit GEO', 'Note eintragen')}
-    </div>
-    <button class="btn sec" ${A('exportXlsx', c.id)}>Excel erstellen (→ OneDrive)</button>
-    <button class="btn sec" ${A('nav', `c/${c.id}/edit`)}>Schülerliste und Fächer bearbeiten</button>
-    <button class="btn sec" ${A('nav', `c/${c.id}/cset`)}>Einstellungen für diese Klasse</button>
+    <section class="cl2 cl-g"><h4>Eintragungen</h4><div class="grid">
+      ${go('Anwesenheit', `c/${c.id}/att`)}${go('Leistungen', `c/${c.id}/${cm}`)}${go('Mitarbeit', `c/${c.id}/ma/${cm}`)}
+    </div></section>
+    <section class="cl2 cl-b"><h4>Noten</h4><div class="grid">
+      ${go('Gesamte Klasse', `c/${c.id}/ue`)}${go('Einzelansicht', `c/${c.id}/show`)}
+    </div></section>
+    <section class="cl2 cl-o"><h4>Werte</h4><div class="grid">
+      ${cm === 'sport' ? go('Sport-Werte', `c/${c.id}/werte`) + T('Test erstellen', 'addCustom', ui.sport.cat) : go('Gewichtung &amp; Skala', 'set') + T('Test erstellen', 'newExam', c.id)}
+    </div></section>
   </main>`;
 }
 
@@ -304,42 +326,44 @@ function ClassForm(c) {
     <button class="btn" ${A('saveClass')}>Klasse speichern</button></main>`;
 }
 
-/* --- Anwesenheit --- */
+/* --- Anwesenheit (Eintragen + Auswertung) --- */
 function Att(c) {
   const a = ui.att, sb = subjs(c); if (!sb.includes(a.subj)) a.subj = sb[0];
-  const key = a.date + '|' + a.subj; c.att = c.att || {}; const day = c.att[key] || {}; const held = !!c.att[key];
-  const list = STATUS[a.subj];
-  const cnt = {}; c.st.forEach(s => { const v = day[s.id] || 'ok'; cnt[v] = (cnt[v] || 0) + 1; });
   return `${topBar('Anwesenheit', c.name, 'c/' + c.id)}<main>
     ${sb.length > 1 ? chips(sb.map(k => [k, k === 'geo' ? 'GEO' : 'Sport']), a.subj, 'attSubj') : ''}
-    <label><input type="date" id="attdate" value="${a.date}"></label>
-    <div class="card">${c.st.map(s => { const v = day[s.id] || 'ok'; const l = list.find(x => x[0] === v); const bd = s.b && a.date && s.b.slice(5) === a.date.slice(5); return `<button class="arow st-${v} ${bd ? 'bday' : ''}" ${A('attTap', s.id)}><span>${bd ? '🎂 ' : ''}${esc(s.n)}${s.b ? `<br><small>${fmtDate(s.b)}${bd ? ' · Geburtstag!' : ''}</small>` : ''}</span><b>${l ? l[1] : v}</b></button>`; }).join('')}</div>
+    ${chips([['in', 'Eintragen'], ['out', 'Auswertung']], a.tab, 'attTab')}
+    ${a.tab === 'in' ? AttIn(c) : (ui.as.sid ? AttDetail(c, ui.as.sid) : AttOut(c))}</main>`;
+}
+function AttIn(c) {
+  const a = ui.att, key = a.date + '|' + a.subj; c.att = c.att || {}; const day = c.att[key] || {}; const held = !!c.att[key];
+  const list = STATUS[a.subj]; const cnt = {};
+  c.st.forEach(s => { const v = effStatus(c, a.subj, a.date, s.id); cnt[v] = (cnt[v] || 0) + 1; });
+  return `<label><input type="date" id="attdate" value="${a.date}"></label>
+    <div class="card">${c.st.map(s => { const v = effStatus(c, a.subj, a.date, s.id); const auto = day[s.id] == null && v !== 'ok'; const l = list.find(x => x[0] === v); const bd = s.b && a.date && s.b.slice(5) === a.date.slice(5); return `<button class="arow st-${v} ${bd ? 'bday' : ''}" ${A('attTap', s.id)}><span>${bd ? '🎂 ' : ''}${esc(s.n)}${s.b ? `<br><small>${fmtDate(s.b)}${bd ? ' · Geburtstag!' : ''}</small>` : ''}</span><b>${l ? l[1] : v}${auto ? '<br><small>Zeitraum</small>' : ''}</b></button>`; }).join('')}</div>
     <p class="muted">${list.map(([k, l]) => `${l}: ${cnt[k] || 0}`).join(' · ')}</p>
     <button class="btn ${held ? 'sec' : ''}" ${A('attDone')}>${held ? '✓ Stunde gespeichert' : 'Fertig – Stunde speichern'}</button>
-    <button class="btn sec" ${A('nav', `c/${c.id}/attstat`)}>Auswertung ansehen</button>
-    <p class="muted small">Antippen wechselt den Status. Standard ist anwesend. Nur gespeicherte Stunden zählen in der Auswertung.</p></main>`;
+    <button class="btn sec" ${A('openRange', '')}>Befreiung / Krankheit für einen Zeitraum eintragen</button>
+    <p class="muted small">Antippen wechselt den Status. Standard ist anwesend. Nur gespeicherte Stunden zählen in der Auswertung.</p>`;
 }
-function schoolYearRange(c) {
-  const m = (c.year || '').match(/(\d{4})/); const n = new Date(); const y = m ? +m[1] : (n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1);
-  return [y + '-09-01', (y + 1) + '-08-31'];
+const pct = (n, t) => t ? Math.round(100 * n / t) + ' %' : '–';
+function AttOut(c) {
+  const u = ui.as, subj = ui.att.subj, [from, to] = periodOf(c, u.mode, u.from, u.to), list = STATUS[subj], ac = attCounts(c, subj, from, to), t = ac.days.length;
+  return `${chips([['sem1', '1. Semester'], ['sem2', '2. Semester'], ['year', 'Schuljahr'], ['range', 'Zeitraum']], u.mode, 'asMode')}
+    ${u.mode === 'range' ? `<div class="row"><label>von <input type="date" id="asfrom" value="${from}"></label><label>bis <input type="date" id="asto" value="${to}"></label></div>` : `<p class="muted small">${fmtDate(from)} bis ${fmtDate(to)}</p>`}
+    <p><b>${t}</b> gespeicherte Stunden im Zeitraum. Namen antippen für Einzelheiten.</p>
+    <div class="tbl"><div class="r hd"><div class="s1">Name</div>${list.map(([k, l]) => `<div class="c w">${esc(l)}</div>`).join('')}</div>${c.st.map(s => `<div class="r tap" ${A('asSid', s.id)}><div class="s1">${esc(s.n)}</div>${list.map(([k]) => { const n = ac.res[s.id][k]; return `<div class="c w ${k !== 'ok' && n ? 'hot' : ''}">${n}<small> · ${pct(n, t)}</small></div>`; }).join('')}</div>`).join('')}</div>`;
 }
-function AttStat(c) {
-  const u = ui.as, sb = subjs(c); if (!sb.includes(u.subj)) u.subj = sb[0];
-  const [y0, y1] = schoolYearRange(c); const from = u.mode === 'year' ? y0 : (u.from || y0), to = u.mode === 'year' ? y1 : (u.to || y1);
-  const list = STATUS[u.subj];
-  const keys = Object.keys(c.att || {}).filter(k => { const p = k.split('|'); return p[1] === u.subj && p[0] >= from && p[0] <= to; });
-  const rows = c.st.map(s => {
-    const cnt = {}; list.forEach(([k]) => cnt[k] = 0); keys.forEach(k => { const st = c.att[k][s.id]; if (st && cnt[st] != null) cnt[st]++; });
-    const others = list.filter(x => x[0] !== 'ok').reduce((a, [k]) => a + cnt[k], 0); cnt.ok = keys.length - others;
-    return `<div class="r"><div class="s1">${esc(s.n)}</div>${list.map(([k]) => `<div class="c ${k !== 'ok' && cnt[k] ? 'hot' : ''}">${cnt[k]}</div>`).join('')}</div>`;
-  }).join('');
-  return `${topBar('Anwesenheit: Auswertung', c.name, 'c/' + c.id)}<main>
-    ${sb.length > 1 ? chips(sb.map(k => [k, k === 'geo' ? 'GEO' : 'Sport']), u.subj, 'asSubj') : ''}
-    ${chips([['year', 'Schuljahr'], ['range', 'Zeitraum']], u.mode, 'asMode')}
-    ${u.mode === 'range' ? `<div class="row"><label>von <input type="date" id="asfrom" value="${from}"></label><label>bis <input type="date" id="asto" value="${to}"></label></div>` : `<p class="muted small">${fmtDate(y0)} bis ${fmtDate(y1)}</p>`}
-    <p><b>${keys.length}</b> gespeicherte Stunden im Zeitraum.</p>
-    <div class="tbl"><div class="r hd"><div class="s1">Name</div>${list.map(([k, l]) => `<div class="c">${esc(l)}</div>`).join('')}</div>${rows}</div>
-    <button class="btn sec" ${A('exportXlsx', c.id)}>Excel erstellen (→ OneDrive)</button></main>`;
+function AttDetail(c, sid) {
+  const u = ui.as, subj = ui.att.subj, s = stud(c, sid), [from, to] = periodOf(c, u.mode, u.from, u.to), list = STATUS[subj], ac = attCounts(c, subj, from, to), t = ac.days.length, rg = (c.rng || []).filter(r => r.sid === sid && r.subj === subj);
+  const lab = k => (list.find(x => x[0] === k) || [k, k])[1];
+  return `<button class="chip" ${A('asSid', '')}>‹ alle Personen</button>
+    <h2>${esc(s.n)}</h2><p class="muted small">${fmtDate(from)} bis ${fmtDate(to)} · ${t} Stunden</p>
+    <div class="card">${list.map(([k, l]) => `<div class="dl"><span>${l}</span><b>${ac.res[sid][k]} · ${pct(ac.res[sid][k], t)}</b></div>`).join('')}</div>
+    <h3>Alle gespeicherten Stunden</h3>
+    <div class="card">${ac.days.slice().reverse().map(d => { const st = effStatus(c, subj, d, sid); const viaR = ((c.att[d + '|' + subj] || {})[sid] == null) && st !== 'ok'; return `<div class="dl st-${st}"><span>${fmtDate(d)}</span><b>${lab(st)}${viaR ? ' <small>(Zeitraum)</small>' : ''}</b></div>`; }).join('') || '<p class="muted">Noch keine Stunde gespeichert.</p>'}</div>
+    <h3>Eingetragene Zeiträume</h3>
+    <div class="card">${rg.map(r => `<div class="dl"><span>${lab(r.st)}: ${fmtDate(r.from)} bis ${fmtDate(r.to)}</span><button class="del" ${A('delRange', r.id)}>✕</button></div>`).join('') || '<p class="muted">Keine.</p>'}</div>
+    <button class="btn sec" ${A('openRange', sid)}>+ Zeitraum eintragen (befreit / krank)</button>`;
 }
 
 /* --- Sport --- */
@@ -353,15 +377,16 @@ function Sport(c) {
   if (d.pizza) info = `Pizza-Wertung ab ${PIZZA[c.jg]} Runden (${PIZZA[c.jg] * 230} m)`;
   if (d.special === 'bmi') rows = `<div class="card"><button class="btn" ${A('nav', `c/${c.id}/bmi`)}>Raster öffnen: Größe, Gewicht, BMI</button></div>`;
   else rows = '<div class="card">' + c.st.map(s => {
-    const att = (c.att || {})[todayStr() + '|sport'] || {}; const ast = att[s.id];
+    const ast = effStatus(c, 'sport', todayStr(), s.id);
+    const dt = k => dtl(c, sm, s.id, k);
     const tag = ast && ast !== 'ok' ? `<i class="tag">${STATUS.sport.find(x => x[0] === ast)[1]}</i>` : '';
-    if (d.rate) { const r = (sp.rate[s.id] || {})[d.id]; return `<div class="rrow"><div class="rn">${esc(s.n)} ${tag}</div><div class="rb">${RATE.map((l, i) => `<button class="rt ${r === i + 1 ? 'on' : ''}" ${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${l}</button>`).join('')}</div></div>`; }
-    if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return `<button class="arow" ${A('nav', `c/${c.id}/tur/${s.id}`)}><span>${esc(s.n)} ${tag}</span><b>${p ? p + ' P · ' + (f ? 'Note ' + f.g + ' (' + fmt(f.v) + ')' : '–') : '–'}</b></button>`; }
-    if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); return `<button class="arow" ${A('nav', `c/${c.id}/sw/${s.id}`)}><span>${esc(s.n)} ${tag}</span><b>${st || '–'}</b></button>`; }
+    if (d.rate) { const r = (sp.rate[s.id] || {})[d.id]; return `<div class="rrow"><div class="rn">${esc(s.n)} ${tag}${dt(d.id)}</div><div class="rb">${RATE.map((l, i) => `<button class="rt ${r === i + 1 ? 'on' : ''}" ${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${l}</button>`).join('')}</div></div>`; }
+    if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return `<button class="arow" ${A('nav', `c/${c.id}/tur/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${p ? p + ' P · ' + (f ? 'Note ' + f.g + ' (' + fmt(f.v) + ')' : '–') : '–'}</b></button>`; }
+    if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); return `<button class="arow" ${A('nav', `c/${c.id}/sw/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${st || '–'}</b></button>`; }
     const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); const f = rb != null && !d.special ? gradeOf(d, c.jg, s.s, rb) : null;
     const jok = d.special === 'jong' && rb != null ? (num(rb) >= JONG[c.jg][1] ? ' ✓' : '') : '';
     const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * 230;
-    return `<button class="arow ${piz ? 'pizza' : ''}" ${A('sportEnter', { s: s.id, d: d.id })}><span>${esc(s.n)} ${tag}${piz ? '<i class="tag pz">🍕 Pizza</i>' : ''}</span><b>${rb != null ? esc(rb) + ' ' + esc(d.u || '') + esc(extraInfo(d, rb)) + jok + (f ? ' · ' + fmt(f.v) : '') : '–'}${a && a.length > 1 ? ` <small>(${a.length} Vers.)</small>` : ''}</b></button>`;
+    return `<button class="arow ${piz ? 'pizza' : ''}" ${A('sportEnter', { s: s.id, d: d.id })}><span>${esc(s.n)} ${tag}${piz ? '<i class="tag pz">🍕 Pizza</i>' : ''}${dt(d.id)}</span><b>${rb != null ? esc(rb) + ' ' + esc(d.u || '') + esc(extraInfo(d, rb)) + jok + (f ? ' · ' + fmt(f.v) : '') : '–'}${a && a.length > 1 ? ` <small>(${a.length} Vers.)</small>` : ''}</b></button>`;
   }).join('') + '</div>';
   const missW = !d.rate && !d.special && c.st.some(s => s.s === 'W') && !(d.t && d.t.W) && !Object.keys(db.thr).some(k => k.startsWith(d.id + '|W|')) ? `<p class="warn">Für W sind hier noch keine Werte hinterlegt (unter „Sport-Werte“ ergänzbar). Eintragen geht trotzdem.</p>` : '';
   return `${topBar('Sport', c.name + ' · ' + (sem() ? sem() + '. Semester' : '1. Semester'), 'c/' + c.id)}<main>
@@ -371,7 +396,7 @@ function Sport(c) {
     ${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
     <p class="muted small">${d.rate ? 'Nochmal auf die gewählte Bewertung tippen entfernt sie.' : 'Mehrere Versuche: es zählt immer der beste.'}</p>
-    <div class="row"><button class="btn sec" ${A('addCustom', u.cat)}>+ Eigener Test</button><button class="btn sec" ${A('exportXlsx', c.id)}>Excel erstellen</button></div></main>`;
+</main>`;
 }
 function Tur(c, sid) {
   const s = stud(c, sid), sm = sem() || 1, sp = S(c, sm); const o = sp.tur[sid] || {};
@@ -402,7 +427,7 @@ function bmiHtml(c, s, o) {
 function Bmi(c) {
   const sp = S(c, sem() || 1);
   return `${topBar('Größe, Gewicht, BMI', c.name + ' · Klug und Fit', `c/${c.id}/sport`)}<main>
-    <div class="card">${c.st.map(s => { const o = sp.bmi[s.id] || {}; return `<div class="brow"><div class="bn">${esc(s.n)} <small>${s.s}</small></div><input inputmode="decimal" data-bs="${s.id}" data-f="h" value="${esc(o.h ?? '')}" placeholder="cm"><input inputmode="decimal" data-bs="${s.id}" data-f="w" value="${esc(o.w ?? '')}" placeholder="kg"><div class="bv" id="bv-${s.id}">${bmiHtml(c, s, o)}</div></div>`; }).join('')}</div>
+    <div class="card">${c.st.map(s => { const o = sp.bmi[s.id] || {}; return `<div class="brow"><div class="bn">${esc(s.n)} <small>${s.s}</small>${dtl(c, sem() || 1, s.id, 'kf_bmi')}</div><input inputmode="decimal" data-bs="${s.id}" data-f="h" value="${esc(o.h ?? '')}" placeholder="cm"><input inputmode="decimal" data-bs="${s.id}" data-f="w" value="${esc(o.w ?? '')}" placeholder="kg"><div class="bv" id="bv-${s.id}">${bmiHtml(c, s, o)}</div></div>`; }).join('')}</div>
     <p class="muted small">Größe in cm, Gewicht in kg. Der BMI wird automatisch mit Alter (aus Geburtsdatum, sonst aus der Klasse) und Geschlecht bewertet: Kromeyer-Hauschild-Grenzen ab 10 Jahren, Untergewicht = unter P10. Gesundheitsdaten: bitte vorher mit der Schule klären.</p></main>`;
 }
 
@@ -419,14 +444,13 @@ function Geo(c) {
 function GeoExam(c, eid) {
   const e = G(c).ex.find(x => x.id === eid); if (!e) { nav(`c/${c.id}/geo`); return ''; }
   e.r = e.r || {};
-  const att = (c.att || {})[(e.date || todayStr()) + '|geo'] || {};
-  const rows = c.st.map(s => {
-    const v = e.r[s.id], ab = att[s.id] === 'fehlt' ? '<i class="tag">nicht da</i>' : '';
-    if (e.mode === 'pts') { const g = examGrade(e, s.id); return `<button class="arow" ${A('examPts', { e: eid, s: s.id })}><span>${esc(s.n)} ${ab}</span><b>${v != null && v !== '' ? esc(v) + ' P · ' + fmt(g) : '–'}</b></button>`; }
-    if (e.mode === 'check') return `<button class="arow ${v ? 'on' : ''}" ${A('examSet', { e: eid, s: s.id, v: 1 })}><span>${v ? '✓' : '○'} ${esc(s.n)} ${ab}</span><b>${v ? '+' + db.cfg.geo.plus.toString().replace('.', ',') : ''}</b></button>`;
+    const rows = c.st.map(s => {
+    const v = e.r[s.id], ab = effStatus(c, 'geo', e.date || todayStr(), s.id) === 'fehlt' ? '<i class="tag">nicht da</i>' : '', dt = dtl(c, e.sem, s.id, 'ex_' + e.id);
+    if (e.mode === 'pts') { const g = examGrade(e, s.id); return `<button class="arow" ${A('examPts', { e: eid, s: s.id })}><span>${esc(s.n)} ${ab}${dt}</span><b>${v != null && v !== '' ? esc(v) + ' P · ' + fmt(g) : '–'}</b></button>`; }
+    if (e.mode === 'check') return `<button class="arow ${v ? 'on' : ''}" ${A('examSet', { e: eid, s: s.id, v: 1 })}><span>${v ? '✓' : '○'} ${esc(s.n)} ${ab}${dt}</span><b>${v ? '+' + db.cfg.geo.plus.toString().replace('.', ',') : ''}</b></button>`;
     const labels = e.mode === 'r4' ? RATE : e.mode === 'r5' ? ['++', '+', '○', '−', '−−'] : ['1', '2', '3', '4', '5'];
     const gradeBtns = e.mode === 'grade';
-    return `<div class="rrow"><div class="rn">${esc(s.n)} ${ab}</div><div class="rb">${labels.map((l, i) => `<button class="rt ${(gradeBtns ? String(v) === String(i + 1) : +v === i + 1) ? 'on' : ''}" ${A('examSet', { e: eid, s: s.id, v: i + 1 })}>${l}</button>`).join('')}</div></div>`;
+    return `<div class="rrow"><div class="rn">${esc(s.n)} ${ab}${dt}</div><div class="rb">${labels.map((l, i) => `<button class="rt ${(gradeBtns ? String(v) === String(i + 1) : +v === i + 1) ? 'on' : ''}" ${A('examSet', { e: eid, s: s.id, v: i + 1 })}>${l}</button>`).join('')}</div></div>`;
   }).join('');
   const t = typeOf(e.type);
   return `${topBar(e.title, `${t.n} · ${e.date || ''} · ${e.sem}. Sem.`, `c/${c.id}/geo`)}<main>
@@ -439,7 +463,7 @@ function Ma(c, subj) {
   const sm = sem() || 1; const m = subj === 'geo' ? G(c).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
   return `${topBar('Mitarbeit ' + (subj === 'geo' ? 'GEO' : 'Sport'), c.name + ' · ' + sm + '. Semester', 'c/' + c.id)}<main>
     ${chips([[1, '1. Semester'], [2, '2. Semester']], sm, 'setSem')}
-    <div class="card">${c.st.map(s => `<button class="arow" ${A('maEnter', { s: s.id, subj })}><span>${esc(s.n)}</span><b>${m[sm][s.id] != null && m[sm][s.id] !== '' ? fmt(+m[sm][s.id]) : '–'}</b></button>`).join('')}</div>
+    <div class="card">${c.st.map(s => `<button class="arow" ${A('maEnter', { s: s.id, subj })}><span>${esc(s.n)}${dtl(c, sm, s.id, 'ma_' + subj)}</span><b>${m[sm][s.id] != null && m[sm][s.id] !== '' ? fmt(+m[sm][s.id]) : '–'}</b></button>`).join('')}</div>
     <p class="muted small">Eine Mitarbeitsnote pro Semester, z. B. 2,3.</p></main>`;
 }
 
@@ -466,10 +490,10 @@ function Uebersicht(c) {
     body = sts.map(s => { const r = geoAll(c, sm, s); return `<div class="r"><div class="s1">${esc(s.n)}</div><div class="s2">${r.T != null ? fmt(r.T) : r.L != null ? fmt(r.L) : '–'}</div><div class="c">${fmt(r.L)}</div><div class="c">${fmt(r.M)}</div><div class="c">${r.r.plus || '–'}</div>${ex.map(e => `<div class="c">${fmt(examGrade(e, s.id))}</div>`).join('')}</div>`; }).join('');
   }
   return `${topBar('Übersicht', c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), 'c/' + c.id)}<main>
-    <button class="btn" ${A('exportXlsx', c.id)}>Excel erstellen (alle Sportarten) → OneDrive</button>${semBar()}${subjs(c).length > 1 ? chips([['sport', 'Sport'], ['geo', 'GEO']], u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
+    ${semBar()}${subjs(c).length > 1 ? chips([['sport', 'Sport'], ['geo', 'GEO']], u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
     <div class="tbl"><div class="r hd">${head}</div>${body}</div>
     <p class="muted small">Gesamt = Gesamtvorschlag (mit Mitarbeit); ohne Mitarbeitsnote steht die Leistung. Kategorie antippen zeigt die einzelnen Disziplinen. Strich = noch nichts eingetragen.</p>
-    <button class="btn sec" ${A('exportXlsx', c.id)}>Excel erstellen (→ OneDrive)</button></main>`;
+</main>`;
 }
 
 /* --- Herzeigen --- */
@@ -486,17 +510,18 @@ function ShowStudent(c, sid) {
     ${semBar()}
     <h2>GEO</h2>
     <div class="card"><button class="arow" ${toggle('gl')}><span>Leistung ${o.gl ? '▴' : '▾'}</span><b>${fmt(ga.L)}</b></button>
-      ${o.gl ? `<div class="detail">${ga.r.items.map(i => `<div class="dl"><span>${esc(i.e.title)} <small>${esc(typeOf(i.e.type).n)}</small></span><b>${i.e.mode === 'pts' ? esc((i.e.r || {})[sid] ?? '–') + '/' + i.e.max + ' → ' : ''}${fmt(i.g)}</b></div>`).join('')}${ga.r.plus ? `<div class="dl"><span>${ga.r.plus} Plusaufgabe${ga.r.plus > 1 ? 'n' : ''}</span><b>−${(ga.r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')}</b></div>` : ''}</div>` : ''}
+      ${o.gl ? `<div class="detail">${ga.r.items.map(i => `<div class="dl"><span>${esc(i.e.title)} <small>${esc(typeOf(i.e.type).n)}</small>${dtl(c, i.e.sem, sid, 'ex_' + i.e.id)}</span><b>${i.e.mode === 'pts' ? esc((i.e.r || {})[sid] ?? '–') + '/' + i.e.max + ' → ' : ''}${fmt(i.g)}</b></div>`).join('')}${ga.r.plus ? `<div class="dl"><span>${ga.r.plus} Plusaufgabe${ga.r.plus > 1 ? 'n' : ''}</span><b>−${(ga.r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')}</b></div>` : ''}</div>` : ''}
       <div class="dl big"><span>Mitarbeit</span><b>${fmt(ga.M)}</b></div>
       <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(ga.T)}</b></div>${decide(ga.T)}
       <p class="muted small">${getSplit(c, 'geo')[0]} % Leistung · ${getSplit(c, 'geo')[1]} % Mitarbeit</p></div>
     <h2>Sport</h2>
     <div class="card"><button class="arow" ${toggle('sl')}><span>Leistung ${o.sl ? '▴' : '▾'}</span><b>${fmt(sa.L)}</b></button>
-      ${o.sl && sm ? `<div class="detail">${CATS.map(k => { const cc = sportCats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl"><span>${esc(i.d.n)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}</b></div>`).join(''); }).join('')}</div>` : ''}
+      ${o.sl && sm ? `<div class="detail">${CATS.map(k => { const cc = sportCats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl"><span>${esc(i.d.n)}${dtl(c, sm, sid, i.d.id)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}</b></div>`).join(''); }).join('')}</div>` : ''}
       <div class="dl big"><span>Mitarbeit</span><b>${fmt(sa.M)}</b></div>
       <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(sa.T)}</b></div>${decide(sa.T)}
       <p class="muted small">${getSplit(c, 'sport')[0]} % Leistung · ${getSplit(c, 'sport')[1]} % Mitarbeit</p></div>
     <p class="muted small">Gewichtung der Disziplinen und Kategorien: gleich gewichtet. Rundung bei ,5 entscheidest du.</p></main>`;
+  const sj = ui.show.subj; if (sj && has(c, sj)) { if (sj === 'sport') html = html.replace(/<h2>GEO<\/h2>[\s\S]*?(?=<h2>Sport<\/h2>)/, ''); else html = html.replace(/<h2>Sport<\/h2>[\s\S]*?(?=<p class="muted small">Gewichtung)/, ''); }
   if (!has(c, 'geo')) html = html.replace(/<h2>GEO<\/h2>[\s\S]*?(?=<h2>Sport<\/h2>)/, '');
   if (!has(c, 'sport')) html = html.replace(/<h2>Sport<\/h2>[\s\S]*?(?=<p class="muted small">Gewichtung)/, '');
   return html;
@@ -544,6 +569,9 @@ function Settings() {
     <div class="card"><label class="inl">GEO Leistung % <input type="number" id="gl" value="${g.split[0]}"></label><label class="inl">GEO Mitarbeit % <input type="number" id="gm" value="${g.split[1]}"></label>
     <label class="inl">Sport Leistung % <input type="number" id="sl" value="${db.cfg.sport.split[0]}"></label><label class="inl">Sport Mitarbeit % <input type="number" id="sm" value="${db.cfg.sport.split[1]}"></label>
     <p class="muted small">Pro Klasse abweichend: in der Klasse unter „Einstellungen für diese Klasse“.</p></div>
+    <h3>Semesterbeginn und Sicherung</h3>
+    <div class="card"><label class="inl">2. Semester beginnt am <span><input type="number" id="s2d" min="1" max="31" value="${(db.cfg.sem2 || { d: 1 }).d}" style="width:60px"> . <input type="number" id="s2m" min="1" max="12" value="${(db.cfg.sem2 || { m: 2 }).m}" style="width:60px"> .</span></label>
+    <label class="inl">Sicherung erinnern nach (Tagen) <input type="number" id="bkd" min="1" max="60" value="${db.cfg.bkDays || 7}"></label></div>
     <button class="btn" ${A('saveSettings')}>Speichern</button>
     <h3>Daten sichern</h3>
     <button class="btn sec" ${A('backup')}>Sicherung speichern (Datei → OneDrive)</button>
@@ -551,5 +579,5 @@ function Settings() {
     <input type="file" id="rfile" accept=".json,application/json" hidden>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 2</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 3</p></main>`;
 }
