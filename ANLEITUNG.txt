@@ -1,0 +1,19 @@
+NOTENBOX – Anleitung
+
+1) Auf GitHub Pages hochladen (kostenlos)
+   - Auf github.com ein Konto anlegen (kostenlos) und anmelden.
+   - Oben rechts "+" > "New repository". Name: notenbox. "Public" auswählen. "Create repository".
+   - Auf der neuen Seite: "uploading an existing file" anklicken.
+   - Alle Dateien AUS dem Ordner "notenbox" (nicht den Ordner selbst) hineinziehen: index.html, app.js, actions.js, data.js, style.css, sw.js, manifest.json, xlsx.min.js und den Ordner icons. "Commit changes".
+   - Settings > Pages > Source: "Deploy from a branch", Branch "main", Ordner "/ (root)" > Save.
+   - Nach 1-2 Minuten steht oben die Adresse: https://DEINNAME.github.io/notenbox/
+   Öffentlich liegt nur der leere Programmcode. Deine Daten bleiben auf dem Handy.
+
+2) Aufs Handy (Android, Chrome)
+   - Adresse in Chrome öffnen.
+   - Menü (drei Punkte) > "App installieren" bzw. "Zum Startbildschirm hinzufügen".
+   - Das Notenbox-Symbol liegt dann auf dem Startbildschirm und öffnet die App ohne Adressleiste.
+
+3) Daten sichern
+   - Einstellungen und Daten > "Sicherung speichern" > in OneDrive speichern.
+   - Excel für eine Klasse: Klasse öffnen > "Excel erstellen" > OneDrive wählen.
