@@ -68,6 +68,7 @@ const actions = {
     else it.push(['Sicherung speichern', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set']);
     overlay(`<h2>Menü</h2>${it.map(([l, a, p]) => `<button class="btn sec" ${A(a, p)}>${l}</button>`).join('')}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); });
   },
+  editDesc: id => { const d = discOf(id); openFormSheet(`<h2>Testbeschreibung</h2><p class="muted small">${esc(d.n)}: kurz beschreiben, wie der Test durchgeführt wird. Leer lassen und OK löscht die Beschreibung.</p><textarea name="t" rows="8">${esc(descOf(d))}</textarea>`, v => { db.desc = db.desc || {}; const t = v('t').trim(); if (t) db.desc[id] = t; else delete db.desc[id]; save(); render(); }); },
   ceTab: ({ v }) => { ui.ce = v; render(); },
   unlock: id => { const c = cls(id); c.unlocked = !c.unlocked; save(); toast(c.unlocked ? 'Zur Bearbeitung freigegeben' : 'Wieder gesperrt (nur Ansicht)'); render(); },
   bdays: () => { const l = birthdays(db.classes.filter(c => (c.year || curSY()) === selSY())); overlay(`<h2>Geburtstage heute</h2>${l.length ? l.map(x => `<div class="dl"><span>${esc(x.n)} (${esc(x.c)})</span><b>${x.age} Jahre</b></div>`).join('') : '<p class="muted">Heute hat niemand Geburtstag.</p>'}<p class="muted small">Tippen außerhalb schließt.</p>`); },
@@ -91,17 +92,17 @@ const actions = {
     openKeypad({
       title: st.n, sub: dd.n, unit: dd.u, fmt: dd.fmt, multi: true, vals: arr, modes: dd.modes ? MODES[dd.modes] : null,
       preview: vals => {
-        if (dd.special === 'jong') { const b = bestOf(dd, vals); return b == null ? '' : `Bester: ${b} · Ziel ${JONG[c.jg][1]} ${b >= JONG[c.jg][1] ? '✓' : ''}`; }
+        if (dd.special === 'jong') { const b = bestOf(dd, vals); return b == null ? '' : `Bester: ${b} · ${['', 'Bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(dd, c.jg, b)]}`; }
         const rb = rawBest(dd, vals); if (rb == null) return ''; const f = gradeOf(dd, c.jg, st.s, rb);
         const pz = dd.pizza && num(rb) >= PIZZA[c.jg] * 230 ? ' · <b>🍕 Pizza!</b>' : ''; return `Bester Versuch: <b>${esc(rb)} ${esc(dd.u || '')}${esc(extraInfo(dd, rb))}</b>${pz}${f ? ` · Note ${f.g} · <b>${fmt(f.v)}</b>` : ' · (keine Werte für Note hinterlegt)'}`;
       },
-      onSave: vals => { sp.res[s] = sp.res[s] || {}; if (vals.length) { sp.res[s][d] = vals; stamp(c, sm, s, d); } else delete sp.res[s][d]; save(); }
+      onSave: vals => { sp.res[s] = sp.res[s] || {}; if (vals.length) { sp.res[s][d] = vals; stamp(c, sm, s, d); } else { delete sp.res[s][d]; unstamp(c, sm, s, d); } save(); }
     });
   },
-  rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1); sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) delete sp.rate[s][d]; else { sp.rate[s][d] = i; stamp(c, sem() || 1, s, d); } save(); render(); },
+  rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1); sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) { delete sp.rate[s][d]; unstamp(c, sem() || 1, s, d); } else { sp.rate[s][d] = i; stamp(c, sem() || 1, s, d); } save(); render(); },
   turTab: ({ v }) => { ui.tur = v; render(); },
-  turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) delete o[k]; else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); },
-  swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) delete o[k]; else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
+  turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'ge_pkt'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); },
+  swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
   newExam: id => examForm(cls(id), null),
   editExam: ({ c, e }) => examForm(cls(c), G(cls(c)).ex.find(x => x.id === e)),
   delExam: ({ c, e }) => { if (confirm('Diese Leistung mit allen Ergebnissen löschen?')) { const cc = cls(c); G(cc).ex = G(cc).ex.filter(x => x.id !== e); save(); nav(`c/${c}/geo`); } },
@@ -110,15 +111,15 @@ const actions = {
     openKeypad({
       title: st.n, sub: `${ex.title} · ${ex.max} Punkte`, unit: 'Punkte', multi: false, vals: ex.r[s] != null && ex.r[s] !== '' ? [String(ex.r[s])] : [],
       preview: vals => { if (!vals.length) return ''; const tmp = Object.assign({}, ex, { r: { x: vals[0] } }); const p = num(vals[0]); if (p == null) return ''; if (p > ex.max) return '<span class="warn">mehr als die Maximalpunkte</span>'; const f = fineGrade(p, ex.cuts.map(Number), 0, +ex.max); return `Note ${f.g} · <b>${fmt(f.v)}</b>`; },
-      onSave: vals => { if (vals.length) { ex.r[s] = vals[0]; stamp(c, ex.sem, s, 'ex_' + e); } else delete ex.r[s]; save(); }
+      onSave: vals => { if (vals.length) { ex.r[s] = vals[0]; stamp(c, ex.sem, s, 'ex_' + e); } else { delete ex.r[s]; unstamp(c, ex.sem, s, 'ex_' + e); } save(); }
     });
   },
-  examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) delete ex.r[s]; else { ex.r[s] = v; stamp(c, ex.sem, s, 'ex_' + e); } save(); render(); },
+  examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) { delete ex.r[s]; unstamp(c, ex.sem, s, 'ex_' + e); } else { ex.r[s] = v; stamp(c, ex.sem, s, 'ex_' + e); } save(); render(); },
   maEnter: ({ s, subj }) => {
     const c = curClass(), sm = sem() || 1, st = stud(c, s); const m = subj === 'geo' ? G(c).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
     openKeypad({ title: st.n, sub: `Mitarbeit ${subj === 'geo' ? 'GEO' : 'Sport'} · ${sm}. Semester`, multi: false, vals: m[sm][s] != null && m[sm][s] !== '' ? [String(m[sm][s]).replace('.', ',')] : [],
       preview: vals => { const n = vals.length ? num(vals[0]) : null; return n == null ? '' : (n < 1 || n > 5 ? '<span class="warn">Note zwischen 1 und 5</span>' : `Mitarbeit <b>${fmt(n)}</b>`); },
-      onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null) delete m[sm][s]; else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
+      onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null) { delete m[sm][s]; unstamp(c, sm, s, 'ma_' + subj); } else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
   },
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
   ueSex: ({ v }) => { ui.ue.sex = v; render(); },
@@ -214,7 +215,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (ui.form) { if (t.id === 'fname') ui.form.name = t.value; else if (t.classList.contains('nm')) ui.form.st[+t.dataset.i].n = t.value; else if (t.classList.contains('bd')) ui.form.st[+t.dataset.i].b = t.value; }
   if (t.dataset && t.dataset.bs && isLocked(curClass())) { toast('Nur Ansicht'); return; }
-  if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; stamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
+  if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; if (Object.values(o).every(v => !String(v).trim())) unstamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); else stamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
@@ -240,10 +241,21 @@ document.addEventListener('change', async e => {
     await doRestore(t.files[0]); t.value = '';
   }
 });
-async function deliverFiles(files, title) {
-  try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); toast('Sicherung erstellt: bitte in OneDrive speichern'); return true; } } catch (e) { if (e.name === 'AbortError') return false; console.error(e); }
-  files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
-  toast('Sicherung im Ordner „Downloads“ gespeichert'); return true;
+function deliverFiles(files, title) {
+  // Datei ist fertig: zwei große Knöpfe, jeder Tipp ist eine frische Nutzeraktion (nötig fürs Teilen-Fenster)
+  return new Promise(resolve => {
+    let done = false; const canShare = !!(navigator.canShare && navigator.canShare({ files }));
+    const ov = overlay(`<h2>${esc(title || 'Datei')} ist fertig</h2><p class="muted small">${esc(files.map(f => f.name).join(', '))}</p>
+      ${canShare ? '<button class="btn" data-k="share">Teilen / in OneDrive speichern</button>' : '<p class="muted small">Teilen ist auf diesem Gerät nicht verfügbar.</p>'}
+      <button class="btn sec" data-k="dl">Auf dem Handy speichern (Ordner „Downloads“)</button>
+      <button class="btn sec" data-k="x">Schließen</button>`, async (e, o) => {
+      const k = e.target.closest('[data-k]'); if (!k) return;
+      if (k.dataset.k === 'x') return o.remove();
+      if (k.dataset.k === 'share') { try { await navigator.share({ files, title }); done = true; toast('Fertig: im Teilen-Fenster OneDrive wählen'); o.remove(); } catch (x) { if (x.name !== 'AbortError') { console.error(x); toast('Teilen nicht möglich: bitte „Auf dem Handy speichern“ wählen'); } } }
+      if (k.dataset.k === 'dl') { files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }); done = true; toast('Gespeichert im Ordner „Downloads“'); o.remove(); }
+    });
+    const mo = new MutationObserver(() => { if (!document.body.contains(ov)) { mo.disconnect(); resolve(done); } }); mo.observe(document.body, { childList: true });
+  });
 }
 async function doRestore(file) {
   try {
@@ -332,11 +344,7 @@ async function ocrImage(file) {
 }
 
 /* ---------- Excel (formatiert) ---------- */
-async function shareFile(blob, name) {
-  const f = new File([blob], name, { type: blob.type });
-  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('Datei wurde heruntergeladen (Ordner „Downloads“)');
-}
+async function shareFile(blob, name) { await deliverFiles([new File([blob], name, { type: blob.type })], name); }
 const GC = { 1: 'FFC6EFCE', 2: 'FFE2F0D9', 3: 'FFFFF2CC', 4: 'FFF8CBAD', 5: 'FFF4B6B6' };
 function mkSheet(wb, o) {
   const nc = o.headers.length, hr = o.groups ? 3 : 2;
@@ -372,14 +380,15 @@ function buildClassSheets(wb, c, pre) {
     mkSheet(wb, { name: 'Sport Gesamt', title: head('Sport – Gesamtübersicht'), headers: ['Name', 'M/W', ...CATS.map(k => k.n), 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'],
       grade: [2, 3, 4, 6, 7, 8, 9, 10, 11], widths: [26, 7, 13, 14, 13, 16, 12, 13, 12, 12, 16],
       rows: c.st.map(s => { const r = sportAll(c, sm, s), cats = sm ? r.r.cats : sportCalc(c, 1, s).cats; return [s.n, s.s, ...CATS.map(k => k.id === 'sw' ? (cats.sw.items[0] ? cats.sw.items[0].txt : '') : (cats[k.id].mean == null ? '' : r1(cats[k.id].mean))), r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
-    const cols = []; DISCS.forEach(d => {
+    const cols = []; DISCS.filter(d => !isNA(d, c.jg)).forEach(d => {
+      const rc = s => { const r = (sp.rate[s.id] || {})[d.id]; return [r && rLab(d)[r - 1] ? rLab(d)[r - 1] : '', r && rLab(d)[r - 1] ? r1(rGr(d, r)) : '']; };
       let labels, cells;
       if (d.special === 'bmi') { labels = ['Größe (cm)', 'Gewicht (kg)', 'BMI', 'BMI-Einstufung']; cells = s => { const o = sp.bmi[s.id] || {}, b = bmiOf(o); return [numOrRaw(o.h), numOrRaw(o.w), b == null ? '' : r1(b), b == null ? '' : bmiCat(b, ageOf(c, s), s.s)[1]]; }; }
       else if (d.special === 'sw') { labels = ['Schwimmabzeichen']; cells = s => [swStatus(sp.sw[s.id]) || '']; }
-      else if (d.special === 'tur') { labels = [d.n, 'Note']; cells = s => { const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return [p || '', f ? r1(f.v) : '']; }; }
-      else if (d.special === 'jong') { labels = [d.n, 'Ziel erreicht']; cells = s => { const b = bestOf(d, (sp.res[s.id] || {})[d.id]); return [b ?? '', b == null ? '' : (b >= JONG[c.jg][1] ? 'ja' : 'nein')]; }; }
-      else if (d.rate) { labels = [d.n, 'Note']; cells = s => { const r = (sp.rate[s.id] || {})[d.id]; return [r ? RATE[r - 1] : '', r ? r1(rateGrade(r, 4)) : '']; }; }
-      else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * 230; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
+      else if (d.special === 'tur') { labels = [d.n, 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return [p || '', f ? r1(f.v) : '']; }; }
+      else if (d.special === 'jong') { labels = [d.n + ' (Wdh.)', 'Note']; cells = s => { const b = bestOf(d, (sp.res[s.id] || {})[d.id]); return [b ?? '', b == null ? '' : r1(jongGr(d, c.jg, b))]; }; }
+      else if (d.rate || d.pf) { labels = [d.n, 'Note']; cells = rc; }
+      else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * 230; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
       cols.push({ k: d.k, labels, cells, d });
     });
     const groups = [], headers = ['Name', 'M/W'], gradeIdx = []; let pos = 2;
@@ -417,7 +426,7 @@ async function exportWerte() {
   [g, h].forEach(r => r.eachCell({ includeEmpty: true }, c => { c.fill = fill('FF14539A'); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = bd; }));
   const band = ['FFDFF3E3', 'FFD5E0F3', 'FFFDE6CF'];
   CATS.forEach((k, ki) => {
-    const ds = DISCS.filter(d => d.k === k.id && !d.rate && d.special !== 'sw' && d.special !== 'bmi' && d.special !== 'jong'); const extra = DISCS.filter(d => d.k === k.id && (d.rate || d.special === 'sw' || d.special === 'jong'));
+    const ds = DISCS.filter(d => d.k === k.id && !d.rate && !d.pf && d.special !== 'sw' && d.special !== 'bmi' && d.special !== 'jong'); const extra = DISCS.filter(d => d.k === k.id && (d.rate || d.pf || d.special === 'sw' || d.special === 'jong'));
     const br = ws.addRow([k.n]); ws.mergeCells(br.number, 1, br.number, 14); br.getCell(1).font = { bold: true, size: 13 }; br.getCell(1).fill = fill(band[ki % 3]); br.height = 22;
     ds.forEach(d => { for (let jg = 1; jg <= 8; jg++) {
       const cell = sx => { const t = thrOf(d, sx, jg); if (!t || t.some(x => x === '' || x == null)) return ['', '', '', '', '']; return [...t.map(numOrRaw), (d.lo ? 'über ' : 'unter ') + t[3]]; };
@@ -425,7 +434,7 @@ async function exportWerte() {
       const r = ws.addRow([jg === 1 ? d.n : '', jg === 1 ? (d.u || '') : '', jg === 1 ? (d.lo ? 'weniger ist besser' : 'mehr ist besser') : '', jg + '. Klasse', ...m, ...w]);
       r.eachCell({ includeEmpty: true }, (c, i) => { c.border = bd; c.alignment = { horizontal: i <= 3 ? 'left' : 'center' }; if (i === 1) c.font = { bold: true }; });
     } });
-    extra.forEach(d => { const r = ws.addRow([d.n, '', d.special === 'sw' ? 'Abzeichen (Liste in der App)' : d.special === 'jong' ? 'Ziel je Klasse: ' + [1, 2, 3, 4, 5, 6, 7, 8].map(j => j + '.Kl ' + JONG[j][1]).join(', ') : 'Bewertung ++ / + / − / −−']); ws.mergeCells(r.number, 3, r.number, 14); r.getCell(1).font = { bold: true }; });
+    extra.forEach(d => { const r = ws.addRow([d.n, '', d.special === 'sw' ? 'Abzeichen (Liste in der App)' : d.special === 'jong' ? 'Bestanden (Note 1) / teilweise (Note 3) in Wdh.: ' + Object.keys(d.jt).map(j => j + '.Kl ' + d.jt[j].join('/')).join(', ') : d.pf ? 'Bestanden = 1, Nicht bestanden = 5' : 'Bewertung ++ / + / − / −−']); ws.mergeCells(r.number, 3, r.number, 14); r.getCell(1).font = { bold: true }; });
   });
   ws.columns.forEach((c, i) => { c.width = i === 0 ? 30 : i === 2 ? 20 : 10; });
   await shareFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Notenbox_Sport-Werte_${todayStr()}.xlsx`);

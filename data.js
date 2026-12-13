@@ -11,6 +11,34 @@ const CATS = [
   { id: 'sp', n: 'Sportspiel' }
 ];
 
+const PF2 = { l: ['Bestanden', 'Nicht bestanden'], g: [1, 5] };
+const SPD = (() => {
+  const tst = (id, k, n, jg, desc, vals) => ({ id, k: 'sp', n, u: 'Pkt', cls: [jg], exact: 1, desc, t: { M: { [jg]: vals }, W: { [jg]: vals } } });
+  const rt = (id, n, jg, desc) => ({ id, k: 'sp', n, rate: 1, cls: [jg], desc });
+  const V = '10 8 6 4'.split(' ');
+  const out = [];
+  [[1, 'fb', 'Fußball'], [2, 'hb', 'Handball'], [3, 'bb', 'Basketball'], [4, 'vb', 'Volleyball']].forEach(([jg, p, nm]) => { out.push(rt('sp_' + p + '_th', nm + ': Theorie', jg), rt('sp_' + p + '_sf', nm + ': Spielfähigkeit', jg)); });
+  out.splice(2, 0,
+    tst('sp_fb_tor', 'sp', 'Fußball: Torschuss', 1, 'Torschuss auf ein Tor, der Ball muss in der Luft die Torlinie überqueren.', V),
+    tst('sp_fb_pass', 'sp', 'Fußball: Pass', 1, 'Pass aus einer bestimmten Distanz gegen eine liegende Langbank.', V),
+    Object.assign(rt('sp_fb_dri', 'Fußball: Dribbling', 1, 'Einen Parkour bewältigen.')));
+  const H = out.findIndex(x => x.id === 'sp_hb_th');
+  out.splice(H + 1, 0,
+    tst('sp_hb_wurf', 'sp', 'Handball: Torwurf', 2, 'Sprungwurf auf das Tor (Ziele im Tor).', V),
+    tst('sp_hb_pass', 'sp', 'Handball: Pass', 2, 'Passen in der Bewegung zu zweit.', V));
+  const B = out.findIndex(x => x.id === 'sp_bb_th');
+  out.splice(B + 1, 0,
+    tst('sp_bb_leger', 'sp', 'Basketball: Korbleger', 3, '5 Korbleger rechts, 5 Korbleger links. Technik wichtiger als Treffer.', V),
+    rt('sp_bb_park', 'Basketball: Parkour', 3, 'Dribbling-Parkour auf Zeit.'),
+    tst('sp_bb_pass', 'sp', 'Basketball: Pass', 3, 'Druckpass gegen die Wand.', V));
+  const Vv = out.findIndex(x => x.id === 'sp_vb_th');
+  out.splice(Vv + 1, 0,
+    tst('sp_vb_pritsch', 'sp', 'Volleyball: Pritschen', 4, '10-mal selbst Pritschen in einem Bereich.', V),
+    tst('sp_vb_bagger', 'sp', 'Volleyball: Baggern', 4, '10-mal selbst Baggern. Das erste Aufwerfen wird gepritscht.', V),
+    tst('sp_vb_serv', 'sp', 'Volleyball: Service', 4, 'Service von unten oder oben über das Netz ins andere Feld.', '5 4 3 2'.split(' ')));
+  return out;
+})();
+
 // lo = kleiner ist besser, fmt = Eingabeformat
 const DISCS = [
   { id: 'kf_bmi', k: 'kf', n: 'Größe, Gewicht (BMI)', special: 'bmi' },
@@ -21,7 +49,7 @@ const DISCS = [
     M: R('183.4 173.2 152.8 142.5', '180.3 170.1 149.4 139.1', '186.8 175.1 151.7 140', '194 181.1 154.9 141.8', '209.1 195.3 167.4 153.4', '220.2 207 180.5 167.2'),
     W: R('163.4 154.2 135.6 126.3', '171.2 160.9 140.2 129.8', '178.2 167.1 144.7 133.4', '181.7 169.9 145.9 134', '188.8 176.7 152.3 140.1', '190.6 177.8 152 139') } },
   { id: 'kf_20', k: 'kf', n: '20-m-Sprint', u: 's', lo: 1, t: {
-    M: R('3.8 3.9 4.3 4.5', '3.8 3.9 4.3 4.5', '3.7 3.8 4.2 4.4', '3.7 3.8 4.2 4.4', '3.5 3.6 4 4.2', '3.4 3.5 3.9 4.1'),
+    M: R('3.9 3.9 4.3 4.5', '3.8 3.9 4.3 4.5', '3.7 3.8 4.2 4.4', '3.7 3.8 4.2 4.4', '3.5 3.6 4 4.2', '3.4 3.5 3.9 4.1'),
     W: R('4.1 4.2 4.5 4.7', '4 4.1 4.4 4.6', '3.8 3.9 4.3 4.5', '3.8 3.9 4.3 4.5', '3.7 3.8 4.2 4.4', '3.7 3.8 4.2 4.4') } },
   { id: 'kf_kz', k: 'kf', n: 'Klimmzüge', u: 'Stk', t: {
     M: R('13.5 11.5 7.3 5.2', '13.5 11.6 7.5 5.4', '14.8 11.6 8.2 6', '15 11.6 8.4 6.2', '15.3 11.6 8.7 6.4', '15.3 11.6 8.6 6.3'),
@@ -31,8 +59,8 @@ const DISCS = [
     W: R('15.9 17.5 20.9 22.6', '15.5 16.9 19.8 21.3', '15.3 16.9 20.2 21.9', '15.1 16.8 20.2 22', '14.8 16.4 19.7 21.3', '15.3 16.8 19.9 21.4') } },
 
   { id: 'la_cooper', k: 'la', n: 'Cooper-Test', u: 'm', modes: 'la_cooper', pizza: 1, t: { M: R('2300 2070 1840 1380', '2415 2185 1955 1495', '2530 2300 2070 1610', '2645 2415 2185 1725', '2760 2530 2300 1840', '2760 2530 2300 1840', '2760 2530 2300 1840', '2760 2530 2300 1840') } },
-  { id: 'la_shuttle', k: 'la', n: 'Shuttle Run', u: 'Stufe/Bahn', fmt: 'shuttle', t: { M: R('8/5 7/2 5/5 4/1', '8/5 7/2 5/5 4/1', '8/9 7/6 6/5 5/3', '8/9 7/6 6/5 5/3', '9/9 8/10 7/5 6/2', '9/9 8/10 7/5 6/2', '11/4 9/10 8/3 6/9', '11/4 9/10 8/3 6/9') } },
-  { id: 'la_60', k: 'la', n: '60-m-Lauf', u: 's', lo: 1, t: { M: R('10 10.5 11 12', '9.5 10 10.5 11.5', '9 9.5 10 11', '8.5 9 9.5 10.5', '8 8.5 9 10', '8 8.5 9 10', '8 8.5 9 10', '8 8.5 9 10') } },
+  { id: 'la_shuttle', k: 'ko', n: 'Shuttle Run', u: 'Stufe/Bahn', fmt: 'shuttle', t: { M: R('8/5 7/2 5/5 4/1', '8/5 7/2 5/5 4/1', '8/9 7/6 6/5 5/3', '8/9 7/6 6/5 5/3', '9/9 8/10 7/5 6/2', '9/9 8/10 7/5 6/2', '11/4 9/10 8/3 6/9', '11/4 9/10 8/3 6/9') } },
+  { id: 'la_60', k: 'la', n: '60-m-Lauf', u: 's', lo: 1, t: { M: R('10 10.5 11 12', '9.5 10 10.5 11.5', '9 9.5 10 11', '9 9.5 10 11', '8 8.5 9 10', '8 8.5 9 10', '8 8.5 9 10', '8 8.5 9 10') } },
   { id: 'la_100', k: 'la', n: '100-m-Lauf', u: 's', lo: 1, t: { M: R('15.5 16 16.5 17.5', '15 15.5 16 17', '14.5 15 15.5 16.5', '14 14.5 15 16', '13.5 14 14.5 15.5', '13.5 14 14.5 15.5', '13 13.5 14 15', '13 13.5 14 15') } },
   { id: 'la_110h', k: 'la', n: '110-m-Hürden', u: 's', lo: 1, t: { M: R('23 24.5 26 28.5', '22.5 24 25.5 28', '22 23.5 25 27.5', '21.5 23 24.5 27', '21 22.5 24 26.5', '20 21.5 23 25.5', '19 20.5 22 24.5', '19 20.5 22 24.5') } },
   { id: 'la_weit', k: 'la', n: 'Weitsprung', u: 'cm', t: { M: R('325 300 275 225', '350 325 300 250', '375 350 325 275', '400 375 350 300', '425 400 375 325', '450 425 400 350', '475 450 425 375', '475 450 425 375') } },
@@ -42,21 +70,31 @@ const DISCS = [
   { id: 'la_kugel', k: 'la', n: 'Kugelstoßen', u: 'cm', info: c => (c >= 5 ? '5 kg' : '4 kg'), t: { M: R('x', 'x', '600 550 500 400', '700 650 600 500', '700 650 600 500', '700 650 600 500', '800 750 700 600', '800 750 700 600') } },
   { id: 'la_speer', k: 'la', n: 'Speerwurf', u: 'm', t: { M: R('x', 'x', 'x', 'x', '25 22 19 15', '25 22 19 15', '28 25 22 18', '28 25 22 18') } },
 
-  { id: 'ge_pkt', k: 'ge', n: 'Gerätturnen (Punkte)', u: 'Punkte', special: 'tur', t: { M: R('16 14 12 9', '20 17 14 11', '22 19 15 12', '24 21 17 13', '25 22 18 13', '25 22 18 13', '27 24 19 14', '27 24 19 14') } },
+  { id: 'ge_pkt', k: 'ge', n: 'Gerätturnen (Punkte)', u: 'Punkte', special: 'tur', t: { M: R('16 14 11 8', '20 17 14 11', '24 21 18 14', '26 23 20 16', '26 23 20 16', '26 23 20 16', '28 24 21 17', '28 24 21 17') } },
 
   { id: 'sw_check', k: 'sw', n: 'Schwimmabzeichen', special: 'sw' },
   { id: 'sw_100', k: 'sw', n: '100 m Freistil', u: 'min:s', lo: 1, fmt: 'time', t: { M: R('x', '2:30 2:45 3:00 3:20', 'x', 'x', 'x', 'x', 'x', 'x') } },
 
-  { id: 'ko_lieg', k: 'ko', n: 'Liegestütz', u: 'Stk', info: c => (c <= 2 ? 'Softball' : 'Tennisball'), t: { M: R('10 8 6 3', '15 12 9 5', '15 12 9 5', '20 15 12 8', '25 19 15 10', '25 19 15 10', '30 24 20 14', '30 24 20 14') } },
+  { id: 'ko_lieg', k: 'ko', n: 'Liegestütz', u: 'Stk', desc: 'Liegestützausführung mit geradem Rücken. Lehrer:in hält den Ball zwischen den aufgesetzten Armen. Die Brust darf nicht nach vorne geschoben werden und die Hände dürfen nicht vom Boden genommen werden.', info: c => (c <= 2 ? 'Softball' : 'Tennisball'), t: { M: R('10 8 6 3', '15 12 9 5', '15 12 9 5', '20 15 12 8', '25 19 15 10', '25 19 15 10', '30 24 20 14', '30 24 20 14') } },
   { id: 'ko_runde', k: 'ko', n: 'Schnellste Runde (230 m)', u: 's', lo: 1, t: { M: R('50 54 58 65', '46 50 54 61', '42 46 50 57', '40 44 48 55', '38 42 46 53', '37 41 45 52', '36 40 44 51', '35 39 43 50') } },
-  { id: 'ko_knie', k: 'ko', n: 'Kniebeugen', u: 'Stk', t: { M: {} } },
+  { id: 'ko_knie', k: 'ko', n: 'Kniebeugen', u: 'Stk', exact: 1, desc: 'In 60 Sekunden, korrekte Ausführung, Oberschenkel mindestens parallel zum Boden.', t: { M: { 5: '50 40 30 20'.split(' '), 6: '50 40 30 20'.split(' '), 7: '55 45 35 25'.split(' '), 8: '55 45 35 25'.split(' ') } } },
+  { id: 'ko_klimm', k: 'ko', n: 'Klimmzüge', u: 'Stk', exact: 1, t: { M: {} } },
+  { id: 'ko_seil', k: 'ko', n: 'Seilklettern', rate: 1 },
   { id: 'ko_stange', k: 'ko', n: 'Stangenklettern', rate: 1 },
+  { id: 'ko_plank', k: 'ko', n: 'Plank', u: 'min:s', fmt: 'time', exact: 1, t: { M: { 5: ['3:00', '2:15', '1:30', '0:45'] } } },
 
-  { id: 'koo_jong', k: 'koo', n: 'Jonglieren (3er-Kaskade)', u: 'Wdh.', special: 'jong' },
-  { id: 'koo_stelz', k: 'koo', n: 'Stelzen gehen', rate: 1 },
-  { id: 'koo_seil', k: 'koo', n: 'Seilspringen', rate: 1 },
+  { id: 'koo_tuch', k: 'koo', n: 'Jonglieren Tücher', special: 'jong', jt: { 1: [30, 15], 2: [40, 20] } },
+  { id: 'koo_ball', k: 'koo', n: 'Jonglieren Bälle', special: 'jong', jt: { 3: [30, 15], 4: [30, 15], 5: [30, 20], 6: [30, 20], 7: [30], 8: [30] } },
+  { id: 'koo_keule', k: 'koo', n: 'Jonglieren Keulen', special: 'jong', jt: { 4: [30, 15], 5: [30, 15], 6: [30, 15], 7: [30, 15], 8: [30, 15] } },
+  { id: 'koo_stelz', k: 'koo', n: 'Stelzen gehen', pf: PF2 },
+  { id: 'koo_slack', k: 'koo', n: 'Slackline gehen', pf: PF2 },
+  { id: 'koo_einrad', k: 'koo', n: 'Einrad fahren', pf: PF2 },
+  { id: 'koo_pedalo', k: 'koo', n: 'Pedalo fahren', pf: PF2 },
+  { id: 'koo_seil', k: 'koo', n: 'Seilspringen Choreo', pf: PF2 },
 
-  { id: 'sp_praxis', k: 'sp', n: 'Sportspiel (Praxis)', rate: 1 }
+  // Sportspiele: Schwerpunkt je Klasse (1 Fußball, 2 Handball, 3 Basketball, 4 Volleyball), ab Klasse 5 allgemein
+  ...SPD,
+  { id: 'sp_praxis', k: 'sp', n: 'Sportspiel (Praxis)', rate: 1, cls: [5, 6, 7, 8] }
 ];
 
 // Jonglieren: Material und Ziel je Klasse
