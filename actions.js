@@ -64,19 +64,24 @@ const actions = {
   delRange: id => { const c = curClass(); c.rng = (c.rng || []).filter(r => r.id !== id); save(); render(); },
   menu: () => {
     const c = curClass(), it = [];
-    if (c) it.push(['Excel für diese Klasse erstellen', 'exportXlsx', c.id], ['Schülerliste und Fächer bearbeiten', 'nav', `c/${c.id}/edit`], ['Einstellungen dieser Klasse', 'nav', `c/${c.id}/cset`]);
-    it.push(['Sport-Werte als Excel', 'exportWerte'], ['Sicherung speichern (Datei + Excel)', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set'], ['Startseite', 'nav', '']);
+    if (c) { it.push(['Klasse bearbeiten', 'nav', `c/${c.id}/edit`], ['Excel dieser Klasse (alle Noten)', 'exportXlsx', c.id]); if (isPast(c)) it.push([c.unlocked ? 'Wieder sperren (nur Ansicht)' : 'Zur Bearbeitung freigeben', 'unlock', c.id]); }
+    else it.push(['Sicherung speichern', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set']);
     overlay(`<h2>Menü</h2>${it.map(([l, a, p]) => `<button class="btn sec" ${A(a, p)}>${l}</button>`).join('')}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); });
   },
+  ceTab: ({ v }) => { ui.ce = v; render(); },
+  unlock: id => { const c = cls(id); c.unlocked = !c.unlocked; save(); toast(c.unlocked ? 'Zur Bearbeitung freigegeben' : 'Wieder gesperrt (nur Ansicht)'); render(); },
+  bdays: () => { const l = birthdays(db.classes.filter(c => (c.year || curSY()) === selSY())); overlay(`<h2>Geburtstage heute</h2>${l.length ? l.map(x => `<div class="dl"><span>${esc(x.n)} (${esc(x.c)})</span><b>${x.age} Jahre</b></div>`).join('') : '<p class="muted">Heute hat niemand Geburtstag.</p>'}<p class="muted small">Tippen außerhalb schließt.</p>`); },
+  attPick: () => { const l = sortCls(db.classes.filter(c => (c.year || curSY()) === selSY() && !c.arch)); overlay(`<h2>Anwesenheit für …</h2>${l.map(c => `<button class="btn sec" ${A('attOpen', c.id)}>${esc(c.name)}</button>`).join('') || '<p class="muted">Keine Klasse in diesem Schuljahr.</p>'}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); }); },
+  attOpen: id => { const c = cls(id); ui.att.subj = subjs(c)[0]; ui.att.tab = 'in'; ui.att.date = todayStr(); ui.as.sid = null; nav('c/' + id + '/att'); },
   backupAll: async () => {
+    const d = todayStr(), XL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; let files;
     try {
       await loadScript('exceljs.min.js'); const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox'; const names = new Set();
-      sortCls(db.classes).forEach(c => { let n = (c.name + (c.arch ? ' arch' : '')).replace(/[\\\/?*\[\]:]/g, '').slice(0, 10); while (names.has(n)) n += '+'; names.add(n); buildClassSheets(wb, c, n + ' '); });
-      const d = todayStr(), files = [new File([JSON.stringify(db)], `Notenbox_Sicherung_${d}.json`, { type: 'application/json' }), new File([await wb.xlsx.writeBuffer()], `Notenbox_Gesamt_${d}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })];
-      if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: 'Notenbox Sicherung' }); } catch (e) { if (e.name === 'AbortError') return; throw e; } }
-      else files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
-      db.lastBackup = todayStr(); save(); toast('Sicherung erstellt'); render();
-    } catch (e) { console.error(e); toast('Sicherung fehlgeschlagen'); }
+      sortCls(db.classes).forEach(c => { let n = (c.name + (c.year ? ' ' + c.year.slice(2, 4) : '')).replace(/[\\\/?*\[\]:]/g, '').slice(0, 10); while (names.has(n)) n += '+'; names.add(n); buildClassSheets(wb, c, n + ' '); });
+      const ws = wb.addWorksheet('_Daten', { state: 'hidden' }); const js = JSON.stringify(db); ws.addRow(['Notenbox-Sicherung. Diese Tabelle nicht ändern (wird beim Einspielen gelesen).']); for (let k = 0; k < js.length; k += 30000) ws.addRow([js.slice(k, k + 30000)]);
+      files = [new File([await wb.xlsx.writeBuffer()], `Notenbox_Sicherung_${d}.xlsx`, { type: XL })];
+    } catch (e) { console.error(e); toast('Excel-Baustein nicht verfügbar: es wird die reine Datendatei gesichert'); files = [new File([JSON.stringify(db)], `Notenbox_Sicherung_${d}.json`, { type: 'application/json' })]; }
+    if (await deliverFiles(files, 'Notenbox Sicherung')) { db.lastBackup = d; save(); render(); }
   },
   exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
@@ -163,9 +168,9 @@ const actions = {
   pasteList: () => openFormSheet(`<h2>Namen einfügen</h2><p class="muted small">Eine Person pro Zeile. Optional mit Semikolon oder Tab: Name; M/W; Geburtsdatum.</p><textarea name="t" rows="10"></textarea>`, v => { addParsed(v('t').split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.includes(';') ? l.split(';') : [l])); }),
   saveClass: () => {
     const f = ui.form; f.st = f.st.filter(s => s.n.trim()); if (!f.name.trim()) return toast('Bitte Klassennamen eingeben'); if (!f.subj.length) return toast('Bitte mindestens ein Fach wählen');
-    if (f.id) { const c = cls(f.id); Object.assign(c, { name: f.name.trim(), jg: +f.jg, year: f.year, st: f.st, subj: f.subj }); }
-    else db.classes.push({ id: uid(), name: f.name.trim(), jg: +f.jg, year: f.year, subj: f.subj, st: f.st, arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
-    const id = f.id || db.classes[db.classes.length - 1].id; ui.form = null; save(); nav('c/' + id);
+    if (f.id) { const c = cls(f.id); Object.assign(c, { name: f.name.trim(), jg: +f.jg, year: f.year, kv: !!f.kv, st: f.st, subj: f.subj }); }
+    else db.classes.push({ id: uid(), name: f.name.trim(), jg: +f.jg, year: f.year, kv: !!f.kv, subj: f.subj, st: f.st, arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
+    const id = f.id || db.classes[db.classes.length - 1].id; db.ui.sy = f.year; ui.form = null; save(); nav('c/' + id);
   },
   saveClassSet: id => {
     const c = cls(id); if (document.getElementById('ov').checked) c.split = { geo: [+val('gl'), +val('gm')], sport: [+val('sl'), +val('sm')] }; else delete c.split;
@@ -176,7 +181,7 @@ const actions = {
     const c = cls(id); if (!confirm(`Neue Klasse mit der Schülerliste von ${c.name} anlegen? Die bisherige Klasse wird archiviert und bleibt mit allen Noten erhalten.`)) return;
     const m = (c.year || '').match(/(\d{4})\/(\d{2})/); const y = m ? `${+m[1] + 1}/${String(+m[2] + 1).padStart(2, '0')}` : '';
     db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: y, subj: subjs(c).slice(), st: c.st.map(s => ({ ...s })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
-    c.arch = true; save(); nav('');
+    c.arch = true; db.ui.sy = y || db.ui.sy; save(); nav('');
   },
   delClass: id => { const c = cls(id); if (confirm(`Klasse ${c.name} wirklich löschen? Das kann nicht rückgängig gemacht werden.`) && confirm('Wirklich sicher? Alle Noten dieser Klasse gehen verloren.')) { db.classes = db.classes.filter(x => x.id !== id); save(); nav(''); } },
 
@@ -191,26 +196,32 @@ const actions = {
     db.cfg.geo = g; db.cfg.sport.split = [+val('sl'), +val('sm')]; db.cfg.sem2 = { d: +val('s2d') || 1, m: +val('s2m') || 2 }; db.cfg.bkDays = +val('bkd') || 7; save(); toast('Gespeichert'); nav('');
   },
   backup: () => actions.backupAll(),
-  restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
+  restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
   wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?') && confirm('Wirklich? Mache vorher eine Sicherung.')) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
   exportXlsx: id => exportXlsx(cls(id))
 };
 const curClass = () => cls(location.hash.split('/')[2]);
 
+const LOCKED = new Set(['attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'rate', 'turTick', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.closest('.ov [data-k]')) return;
   const f = actions[el.dataset.a]; if (!f) return;
+  if (LOCKED.has(el.dataset.a) && isLocked(curClass())) { toast('Abgeschlossenes Schuljahr: nur Ansicht. Im Menü der Klasse zur Bearbeitung freigeben.'); return; }
   let p; try { p = el.dataset.p !== undefined ? JSON.parse(el.dataset.p) : undefined; } catch (x) { p = el.dataset.p; }
   f(p, el);
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (ui.form) { if (t.id === 'fname') ui.form.name = t.value; else if (t.id === 'fyear') ui.form.year = t.value; else if (t.classList.contains('nm')) ui.form.st[+t.dataset.i].n = t.value; else if (t.classList.contains('bd')) ui.form.st[+t.dataset.i].b = t.value; }
+  if (ui.form) { if (t.id === 'fname') ui.form.name = t.value; else if (t.classList.contains('nm')) ui.form.st[+t.dataset.i].n = t.value; else if (t.classList.contains('bd')) ui.form.st[+t.dataset.i].b = t.value; }
+  if (t.dataset && t.dataset.bs && isLocked(curClass())) { toast('Nur Ansicht'); return; }
   if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; stamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.id === 'fjg' && ui.form) ui.form.jg = +t.value;
+  if (t.id === 'sysel') { db.ui.sy = t.value; save(); render(); }
+  else if (t.id === 'fyear' && ui.form) ui.form.year = t.value;
+  else if (t.id === 'fkv' && ui.form) ui.form.kv = t.checked;
+  else if (t.id === 'fjg' && ui.form) ui.form.jg = +t.value;
   else if (t.dataset && t.dataset.sub && ui.form) { const k = t.dataset.sub, a = ui.form.subj; if (t.checked && !a.includes(k)) a.push(k); if (!t.checked) ui.form.subj = a.filter(x => x !== k); }
   else if (t.id === 'asfrom') { ui.as.from = t.value; render(); }
   else if (t.id === 'asto') { ui.as.to = t.value; render(); }
@@ -229,9 +240,17 @@ document.addEventListener('change', async e => {
     await doRestore(t.files[0]); t.value = '';
   }
 });
+async function deliverFiles(files, title) {
+  try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); toast('Sicherung erstellt: bitte in OneDrive speichern'); return true; } } catch (e) { if (e.name === 'AbortError') return false; console.error(e); }
+  files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
+  toast('Sicherung im Ordner „Downloads“ gespeichert'); return true;
+}
 async function doRestore(file) {
   try {
-    const d = JSON.parse(await file.text()); if (!d || !Array.isArray(d.classes)) throw 0;
+    let d;
+    if (/\.xlsx$/i.test(file.name)) { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const ws = wb.Sheets['_Daten']; if (!ws) throw 0; d = JSON.parse(XLSX.utils.sheet_to_json(ws, { header: 1 }).slice(1).map(r => r[0] || '').join('')); }
+    else d = JSON.parse(await file.text());
+    if (!d || !Array.isArray(d.classes)) throw 0;
     if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
     localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
   } catch (x) { toast('Das ist keine gültige Notenbox-Sicherung'); }

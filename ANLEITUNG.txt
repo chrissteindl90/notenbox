@@ -26,3 +26,7 @@ DATEN SICHERN
 2. Ziehe den INHALT des Ordners "notenbox" hinein (alle Dateien und Ordner). Gleiche Namen werden überschrieben, nichts muss gelöscht werden.
 3. Commit changes. Nach 1-2 Minuten die App am Handy schließen und neu öffnen (bei Bedarf einmal neu laden).
 Keine Neuinstallation nötig, deine Daten bleiben erhalten.
+
+=== Update auf Version 4 ===
+Gleiches Vorgehen wie bei Version 3: Inhalt des Ordners "notenbox" bei GitHub hochladen (gleiche Namen überschreiben), danach die App schließen und neu öffnen.
+In den Einstellungen unten steht dann "Version 4". Deine Daten bleiben erhalten.

@@ -11,7 +11,7 @@ const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + St
 const mean = a => { a = a.filter(x => x != null && !isNaN(x)); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; };
 
 function defaults() {
-  return { v: 1, cfg: { geo: { w: { test: 3, mp: 3, chk: 2, mwh: 1, swh: 1 }, plus: 0.1, split: [70, 30], cuts: [19, 17, 14, 11], max: 21 }, sport: { split: [70, 30] } }, classes: [], thr: {}, custom: [], mig2: 1, ui: { sem: 1, last: null } };
+  return { v: 1, cfg: { geo: { w: { test: 3, mp: 3, chk: 2, mwh: 1, swh: 1 }, plus: 0.1, split: [70, 30], cuts: [19, 17, 14, 11], max: 21 }, sport: { split: [70, 30] } }, classes: [], thr: {}, custom: [], mig2: 1, ui: { sem: 1, last: null, sy: null } };
 }
 let db = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); const f = defaults(); d.cfg = Object.assign(f.cfg, d.cfg); d.ui = Object.assign(f.ui, d.ui); d.thr = d.thr || {}; d.custom = d.custom || []; if (!d.mig2) { d.cfg.geo.split = [70, 30]; d.cfg.sport.split = [70, 30]; d.mig2 = 1; } return d; } } catch (e) { } return defaults(); })();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); } }
@@ -23,6 +23,15 @@ const sem = () => db.ui.sem;
 function S(c, sm) { c.sp = c.sp || {}; const o = c.sp[sm] = c.sp[sm] || { res: {}, tur: {}, sw: {}, rate: {}, ma: {} }; o.bmi = o.bmi || {}; return o; }
 const subjs = c => c.subj || ['sport', 'geo'];
 const has = (c, k) => subjs(c).includes(k);
+function curSY() { const y = new Date(), s = y.getMonth() >= 8 ? y.getFullYear() : y.getFullYear() - 1; return s + '/' + String(s + 1).slice(2); }
+const syStart = y => parseInt(y, 10) || 0;
+const selSY = () => db.ui.sy || curSY();
+const isPast = c => syStart(c.year || curSY()) < syStart(curSY());
+const isLocked = c => !!c && isPast(c) && !c.unlocked;
+function syList() { const s = new Set(db.classes.map(c => c.year || curSY())); s.add(curSY()); s.add(selSY()); return [...s].sort().reverse(); }
+function syOpts(cur) { const y0 = syStart(curSY()), s = new Set(); if (cur) s.add(cur); for (let y = y0 - 4; y <= y0 + 1; y++) s.add(y + '/' + String(y + 1).slice(2)); return [...s].sort().reverse(); }
+const IC = { check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
+const icon = (n, s) => `<svg width="${s || 30}" height="${s || 30}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
 const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
 const dtl = (c, sm, sid, key) => { const d = (c.dts || {})[sm + '|' + sid + '|' + key]; return d ? `<br><small class="dt">eingetragen ${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}</small>` : ''; };
@@ -92,10 +101,11 @@ function turPts(o) {
   let sp = 0; TUR.S.ex.forEach((_, i) => { if (o['S' + i]) sp = Math.max(sp, TUR.S.pts[i]); });
   return p + sp;
 }
+const swAllOk = o => { o = o || {}; return SW.all.ex.every((_, i) => i === SW.all.th || o['a' + i]); };
 function swStatus(o) {
   o = o || {}; const r = [];
   if (SW.fahrt.ex.every((_, i) => o['f' + i])) r.push('Fahrten');
-  if (SW.all.ex.every((_, i) => o['a' + i])) r.push('Allround');
+  if (swAllOk(o)) r.push('Allround');
   if (SW.helfer.ex.every((_, i) => o['h' + i])) r.push('Helfer');
   return r.length ? r.join(' + ') : null;
 }
@@ -118,7 +128,7 @@ function sportCalc(c, sm, s) {
       if (d.special === 'bmi') { }
       else if (d.rate) { const r = (sp.rate[s.id] || {})[d.id]; if (r) items.push({ d, txt: RATE[r - 1], v: rateGrade(r, 4) }); }
       else if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); if (p > 0) { const f = gradeOf(d, c.jg, s.s, p); items.push({ d, txt: p + ' P', v: f && f.v, g: f && f.g }); } }
-      else if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); if (st) items.push({ d, txt: st, v: null }); }
+      else if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); if (st) { const ok = swAllOk(sp.sw[s.id]); items.push({ d, txt: st, v: ok ? 1 : null, g: ok ? 1 : null }); } }
       else if (d.special === 'jong') { const a = (sp.res[s.id] || {})[d.id]; const b = bestOf(d, a); if (b != null) items.push({ d, txt: String(b), v: null, ok: b >= JONG[c.jg][1] }); }
       else { const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); if (rb != null) { const f = gradeOf(d, c.jg, s.s, rb); items.push({ d, txt: rb + ' ' + (d.u || '') + extraInfo(d, rb) + (d.pizza && num(rb) >= PIZZA[c.jg] * 230 ? ' 🍕' : ''), v: f && f.v, g: f && f.g, pizza: d.pizza && num(rb) >= PIZZA[c.jg] * 230 }); } }
     });
@@ -172,8 +182,8 @@ const half = v => v != null && fmt(v).endsWith(',5');
 function topBar(title, sub, back) {
   return `<header class="top">${back != null ? `<button class="bk" ${A('nav', back)}>‹</button>` : ''}<div class="tt"><div class="sub">${esc(sub || '')}</div><h1>${esc(title)}</h1></div><img class="mini" src="icons/icon-192.png" alt=""><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>`;
 }
-const chips = (arr, sel, act, extra) => `<div class="chips">${arr.map(([v, l]) => `<button class="chip ${String(v) === String(sel) ? 'on' : ''}" ${A(act, Object.assign({ v }, extra || {}))}>${esc(l)}</button>`).join('')}</div>`;
-const semBar = () => chips([[1, '1. Semester'], [2, '2. Semester'], [0, 'Jahr']], sem(), 'setSem');
+const chips = (arr, sel, act, extra) => `<div class="chips">${arr.map(([v, l, pal]) => `<button class="chip ${pal ? 'pc ' : ''}${String(v) === String(sel) ? 'on' : ''}" ${pal ? `style="--c:${pal[0]};--d:${pal[1]}"` : ''} ${A(act, Object.assign({ v }, extra || {}))}>${esc(l)}</button>`).join('')}</div>`;
+const semBar = () => chips([[1, '1. Semester', PAL.sem], [2, '2. Semester', PAL.sem], [0, 'Jahr', PAL.jahr]], sem(), 'setSem');
 const sexTxt = c => { const m = c.st.filter(s => s.s === 'M').length, w = c.st.length - m; return `${c.st.length} Schüler · ${m} M · ${w} W`; };
 
 function overlay(html, onClick) {
@@ -248,7 +258,7 @@ function render() {
       else if (r === 'ue') h = Uebersicht(c);
       else if (r === 'show') h = p[3] ? ShowStudent(c, p[3]) : ShowList(c);
       else if (r === 'werte') h = Werte(c);
-      else if (r === 'cset') h = ClassSet(c);
+      else if (r === 'cset') h = ClassForm(c, 'set');
       else h = ClassMenu(c);
     } else h = Home();
   } catch (e) { console.error(e); h = `<div class="pad2"><h2>Fehler</h2><pre>${esc(e.stack || e)}</pre><button class="btn" ${A('nav', '')}>Start</button></div>`; }
@@ -257,73 +267,96 @@ function render() {
 }
 
 /* ---------- Screens ---------- */
+function birthdays(list) {
+  const t = todayStr(), out = [];
+  list.forEach(c => c.st.forEach(s => { if (s.b && s.b.slice(5) === t.slice(5)) out.push({ n: s.n, c: c.name, age: +t.slice(0, 4) - +s.b.slice(0, 4) }); }));
+  return out;
+}
 function Home() {
   ui.form = null;
-  const act = sortCls(db.classes.filter(c => !c.arch)), arch = sortCls(db.classes.filter(c => c.arch));
+  const sy = selSY(), all = sortCls(db.classes.filter(c => (c.year || curSY()) === sy)), list = all.filter(c => !c.arch), arch = all.filter(c => c.arch);
   const days = db.lastBackup ? Math.floor((Date.now() - new Date(db.lastBackup)) / 864e5) : null, lim = db.cfg.bkDays || 7;
   const due = db.classes.length && (days == null || days >= lim);
-  return `${topBar('Notenbox', 'Sport · GEO')}<main>
-    ${due ? `<div class="card due"><b>Sicherung fällig</b><span class="muted small">${days == null ? 'Noch nie gesichert.' : 'Letzte Sicherung vor ' + days + ' Tagen.'}</span><button class="btn" ${A('backupAll')}>Jetzt sichern (OneDrive)</button></div>` : ''}
-    ${act.map(c => `<button class="card cl" ${A('nav', 'c/' + c.id)}><b>${esc(c.name)}</b><span>${esc(sexTxt(c))} · ${esc(c.year || '')}</span></button>`).join('') || '<p class="muted">Noch keine Klasse. Lege unten deine erste Klasse an.</p>'}
-    <button class="btn" ${A('nav', 'new')}>+ Neue Klasse</button>
-    ${arch.length ? `<h3>Archiv</h3>${arch.map(c => `<button class="card cl arch" ${A('nav', 'c/' + c.id)}><b>${esc(c.name)}</b><span>${esc(c.year || '')} · archiviert</span></button>`).join('')}` : ''}
-    <p class="muted small">Alle Daten liegen nur auf diesem Handy. Sicherung und Einstellungen findest du oben rechts im Menü (drei Striche).</p></main>`;
+  const bd = birthdays(all), att = all.reduce((n, c) => n + Object.keys(c.att || {}).filter(k => k.startsWith(todayStr() + '|')).length, 0);
+  const past = syStart(sy) < syStart(curSY());
+  const date = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const q = (tone, ic, t, s, act) => `<button class="q ${tone}" ${A(act)}>${icon(ic, 22)}<b>${t}</b><span>${esc(s)}</span></button>`;
+  const tile = c => { const m = c.st.filter(s => s.s === 'M').length, w = c.st.length - m;
+    return `<button class="k ${isPast(c) ? 'ro' : ''}" ${A('nav', 'c/' + c.id)}>${c.kv ? '<i class="kv">KV</i>' : ''}<b class="n">${esc(c.name)}</b><span class="ch">${['geo', 'sport'].filter(k => has(c, k)).map(k => k === 'geo' ? '<em class="go">GEO</em>' : '<em class="sp">Sport</em>').join('')}</span><span class="s">${c.st.length} · ${m} M · ${w} W</span></button>`; };
+  return `<header class="top home"><div class="tt"><div class="sub">${esc(date)}</div><h1>Notenbox</h1>
+    <select id="sysel" class="sy" aria-label="Schuljahr">${syList().map(y => `<option value="${y}" ${y === sy ? 'selected' : ''}>Schuljahr ${y}</option>`).join('')}</select></div>
+    <img class="mini" src="icons/icon-192.png" alt=""><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>
+  <main class="hm"><div class="qbox">
+    ${q(due ? 'q-a due' : 'q-a', 'up', 'Sicherung', days == null ? 'noch nie gesichert' : days === 0 ? 'heute gesichert' : 'vor ' + days + ' Tagen', 'backupAll')}
+    ${q('q-o', 'gift', 'Geburtstag', bd.length ? bd[0].n + (bd.length > 1 ? ' +' + (bd.length - 1) : '') + ' (' + bd[0].c + ')' : 'heute keiner', 'bdays')}
+    ${q('q-g', 'cal', 'Anwesenheit', att ? 'heute ' + att + ' gespeichert' : 'heute noch keine', 'attPick')}</div>
+    ${past ? '<p class="note">Vergangenes Schuljahr: nur Ansicht. Zum Bearbeiten in der Klasse im Menü freigeben.</p>' : ''}
+    <div class="g3h">${list.map(tile).join('')}<button class="k newk" ${A('nav', 'new')}><b>+ Neu</b></button></div>
+    ${arch.length ? `<h3>Archiv ${esc(sy)}</h3><div class="g3h">${arch.map(tile).join('')}</div>` : ''}
+    ${!all.length ? '<p class="muted">In diesem Schuljahr gibt es noch keine Klasse.</p>' : ''}
+    <p class="muted small">Alle Daten liegen nur auf diesem Handy. Einstellungen und Sicherung einspielen: Menü oben rechts.</p></main>`;
 }
 
 function ClassMenu(c) {
   const sb = subjs(c); if (!sb.includes(ui.cm)) ui.cm = sb[0]; const cm = ui.cm;
-  const T = (label, a, p) => `<button class="tile" ${A(a, p)}><b>${label}</b></button>`;
-  const go = (label, path) => T(label, 'goSub', path);
-  return `${topBar(c.name, `${sexTxt(c)} · ${c.year || ''}${c.arch ? ' · Archiv' : ''}`, '')}<main>
-    ${sb.length > 1 ? chips(sb.map(k => [k, k === 'geo' ? 'GEO' : 'Sport']), cm, 'cmSubj') : ''}
+  const B = (label, ic, a, p, tone) => `<button class="cb ${tone}" ${A(a, p)}><span>${icon(ic)}</span>${label}</button>`;
+  const go = (label, ic, path, tone) => B(label, ic, 'goSub', path, tone);
+  const lock = isPast(c) ? (c.unlocked ? `<div class="card due">Vergangenes Schuljahr, zur Bearbeitung freigegeben. <button class="btn sec" ${A('unlock', c.id)}>Wieder sperren</button></div>` : `<div class="card due"><b>Schuljahr ${esc(c.year)} abgeschlossen: nur Ansicht.</b><button class="btn sec" ${A('unlock', c.id)}>Zur Bearbeitung freigeben</button></div>`) : '';
+  return `${topBar(c.name, `${sexTxt(c)} · ${c.year || ''}${c.kv ? ' · KV' : ''}${c.arch ? ' · Archiv' : ''}`, '')}<main>
+    ${lock}
+    ${sb.length > 1 ? chips(['geo', 'sport'].filter(k => sb.includes(k)).map(k => [k, k === 'geo' ? 'GEO' : 'Sport', PAL[k]]), cm, 'cmSubj') : ''}
     ${semBar()}
-    <section class="cl2 cl-g"><h4>Eintragungen</h4><div class="grid">
-      ${go('Anwesenheit', `c/${c.id}/att`)}${go('Leistungen', `c/${c.id}/${cm}`)}${go('Mitarbeit', `c/${c.id}/ma/${cm}`)}
+    <section class="cl2 cl-g"><h4>Eintragungen</h4><div class="g3c">
+      ${go('Anwesenheit', 'check', `c/${c.id}/att`, 't-g')}${go('Leistungen', 'trend', `c/${c.id}/${cm}`, 't-g')}${go('Mitarbeit', 'chat', `c/${c.id}/ma/${cm}`, 't-g')}
     </div></section>
-    <section class="cl2 cl-b"><h4>Noten</h4><div class="grid">
-      ${go('Gesamte Klasse', `c/${c.id}/ue`)}${go('Einzelansicht', `c/${c.id}/show`)}
+    <section class="cl2 cl-b"><h4>Noten</h4><div class="gc">
+      ${go('Gesamte Klasse', 'table', `c/${c.id}/ue`, 't-b')}${go('Einzelansicht', 'person', `c/${c.id}/show`, 't-b')}
     </div></section>
-    <section class="cl2 cl-o"><h4>Werte</h4><div class="grid">
-      ${cm === 'sport' ? go('Sport-Werte', `c/${c.id}/werte`) + T('Test erstellen', 'addCustom', ui.sport.cat) : go('Gewichtung &amp; Skala', 'set') + T('Test erstellen', 'newExam', c.id)}
+    <section class="cl2 cl-o"><h4>Werte</h4><div class="gc">
+      ${cm === 'sport' ? go('Sport-Werte', 'sliders', `c/${c.id}/werte`, 't-o') + B('Test erstellen', 'plus', 'addCustom', ui.sport.cat, 't-o') : go('Gewichtung &amp; Skala', 'sliders', 'set', 't-o') + B('Test erstellen', 'plus', 'newExam', c.id, 't-o')}
     </div></section>
   </main>`;
 }
 
-function ClassSet(c) {
+function ClassSetBody(c) {
   const gs = getSplit(c, 'geo'), ss = getSplit(c, 'sport');
-  return `${topBar('Einstellungen ' + c.name, 'Nur diese Klasse', 'c/' + c.id)}<main>
-    <div class="card"><label class="row"><input type="checkbox" id="ov" ${c.split ? 'checked' : ''}> <b>Verhältnis für diese Klasse anders</b></label>
+  return `<div class="card"><label class="row"><input type="checkbox" id="ov" ${c.split ? 'checked' : ''}> <b>Verhältnis Leistung / Mitarbeit für diese Klasse anders</b></label>
     <p class="muted small">Sonst gilt die allgemeine Einstellung.</p>
     <label>GEO: Leistung % <input id="gl" type="number" value="${gs[0]}"> Mitarbeit % <input id="gm" type="number" value="${gs[1]}"></label>
     <label>Sport: Leistung % <input id="sl" type="number" value="${ss[0]}"> Mitarbeit % <input id="sm" type="number" value="${ss[1]}"></label></div>
     <button class="btn" ${A('saveClassSet', c.id)}>Speichern</button>
     <hr><button class="btn sec" ${A('archive', c.id)}>${c.arch ? 'Aus Archiv holen' : 'Archivieren (abgeschlossenes Jahr)'}</button>
     <button class="btn sec" ${A('newYear', c.id)}>Neues Schuljahr: Klasse mit Schülerliste kopieren</button>
-    <button class="btn danger" ${A('delClass', c.id)}>Klasse löschen</button></main>`;
+    <button class="btn danger" ${A('delClass', c.id)}>Klasse löschen</button>`;
 }
 
-/* --- Klasse anlegen / bearbeiten --- */
-function ClassForm(c) {
+/* --- Klasse anlegen / bearbeiten (Reiter: Klasse & Fächer, Schüler, Einstellungen) --- */
+function ClassForm(c, tab) {
   if (!ui.form || ui.form.id !== (c ? c.id : null)) {
-    const y = new Date(); const sy = (y.getMonth() >= 8 ? y.getFullYear() : y.getFullYear() - 1);
-    ui.form = c ? { id: c.id, name: c.name, jg: c.jg, year: c.year, subj: subjs(c).slice(), st: c.st.map(s => ({ ...s })) } : { id: null, name: '', jg: 5, year: sy + '/' + String(sy + 1).slice(2), subj: ['sport', 'geo'], st: [] };
+    ui.form = c ? { id: c.id, name: c.name, jg: c.jg, year: c.year, kv: !!c.kv, subj: subjs(c).slice(), st: c.st.map(s => ({ ...s })) } : { id: null, name: '', jg: 5, year: selSY(), kv: false, subj: ['sport', 'geo'], st: [] };
+    ui.ce = c ? 'st' : 'cl';
   }
+  if (tab) ui.ce = tab;
+  if (!c && ui.ce === 'set') ui.ce = 'cl';
   const f = ui.form, m = f.st.filter(s => s.s === 'M').length;
-  return `${topBar(c ? 'Klasse bearbeiten' : 'Neue Klasse', '', c ? 'c/' + c.id : '')}<main>
-    <label>Klasse <input id="fname" value="${esc(f.name)}" placeholder="z. B. 3A"></label>
+  const tabs = chips(c ? [['cl', 'Klasse & Fächer'], ['st', 'Schüler'], ['set', 'Einstellungen']] : [['cl', 'Klasse & Fächer'], ['st', 'Schüler']], ui.ce, 'ceTab');
+  let body;
+  if (ui.ce === 'cl') body = `<label>Klasse <input id="fname" value="${esc(f.name)}" placeholder="z. B. 3A"></label>
     <label>Jahrgang (Klasse) <select id="fjg">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${f.jg == n ? 'selected' : ''}>${n}. Klasse (${n + 4}. Schulstufe)</option>`).join('')}</select></label>
-    <label>Schuljahr <input id="fyear" value="${esc(f.year)}"></label>
+    <label>Schuljahr <select id="fyear">${syOpts(f.year).map(y => `<option value="${y}" ${y === f.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+    <div class="card"><label class="row chk"><input type="checkbox" id="fkv" ${f.kv ? 'checked' : ''}> Ich bin Klassenvorstand (KV) dieser Klasse</label></div>
     <h3>Fächer in dieser Klasse</h3>
-    <div class="card"><label class="row chk"><input type="checkbox" data-sub="sport" ${f.subj.includes('sport') ? 'checked' : ''}> Sport</label><label class="row chk"><input type="checkbox" data-sub="geo" ${f.subj.includes('geo') ? 'checked' : ''}> Geographie und Wirtschaftskunde (GEO)</label></div>
-    <h3>Schülerliste</h3>
-    <div class="row"><button class="btn sec" ${A('pickFile')}>Excel / CSV</button><button class="btn sec" ${A('pickPhoto')}>Foto / Screenshot</button></div>
+    <div class="card"><label class="row chk"><input type="checkbox" data-sub="sport" ${f.subj.includes('sport') ? 'checked' : ''}> Sport</label><label class="row chk"><input type="checkbox" data-sub="geo" ${f.subj.includes('geo') ? 'checked' : ''}> Geographie und Wirtschaftskunde (GEO)</label></div>`;
+  else if (ui.ce === 'st') body = `    <div class="row"><button class="btn sec" ${A('pickFile')}>Excel / CSV</button><button class="btn sec" ${A('pickPhoto')}>Foto / Screenshot</button></div>
     <button class="btn sec" ${A('pasteList')}>Namen einfügen</button>
     <p class="muted small">Excel/CSV: erste Spalte Name, optional M/W und Geburtsdatum (auch aus OneDrive wählbar). Foto: Namen werden am Handy erkannt – danach bitte kurz prüfen.</p>
     <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="photo" accept="image/*" hidden>
     <div class="card">${f.st.map((s, i) => `<div class="sg"><div class="srow"><input class="nm" data-i="${i}" value="${esc(s.n)}" placeholder="Name"><button class="sx ${s.s === 'M' ? 'on' : ''}" ${A('sex', { i, s: 'M' })} aria-label="männlich">M</button><button class="sx ${s.s === 'W' ? 'on' : ''}" ${A('sex', { i, s: 'W' })} aria-label="weiblich">W</button><button class="del" ${A('rmSt', i)}>✕</button></div><div class="srow bdr"><span class="muted small">Geburtsdatum</span><input type="date" class="bd" data-i="${i}" value="${esc(s.b || '')}"></div></div>`).join('') || '<p class="muted">Noch niemand. Datei oder Foto wählen, einfügen oder unten hinzufügen.</p>'}
     <button class="btn sec" ${A('addSt')}>+ Person hinzufügen</button></div>
     <p><b>${f.st.length} Schüler · ${m} M · ${f.st.length - m} W</b></p>
-    <button class="btn" ${A('saveClass')}>Klasse speichern</button></main>`;
+`;
+  else body = ClassSetBody(c);
+  return `${topBar(c ? 'Klasse bearbeiten' : 'Neue Klasse', c ? c.name : '', c ? 'c/' + c.id : '')}<main>${tabs}${body}${ui.ce === 'set' ? '' : `<button class="btn" ${A('saveClass')}>Klasse speichern</button>`}</main>`;
 }
 
 /* --- Anwesenheit (Eintragen + Auswertung) --- */
@@ -391,8 +424,8 @@ function Sport(c) {
   const missW = !d.rate && !d.special && c.st.some(s => s.s === 'W') && !(d.t && d.t.W) && !Object.keys(db.thr).some(k => k.startsWith(d.id + '|W|')) ? `<p class="warn">Für W sind hier noch keine Werte hinterlegt (unter „Sport-Werte“ ergänzbar). Eintragen geht trotzdem.</p>` : '';
   return `${topBar('Sport', c.name + ' · ' + (sem() ? sem() + '. Semester' : '1. Semester'), 'c/' + c.id)}<main>
     ${semBar()}
-    ${chips(CATS.map(x => [x.id, x.n]), u.cat, 'sportCat')}
-    ${chips(ds.map(x => [x.id, x.id === 'sp_praxis' && SPIEL[c.jg] ? 'Sportspiel: ' + SPIEL[c.jg] : x.n]), u.disc, 'sportDisc')}
+    ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), u.cat, 'sportCat')}
+    ${chips(ds.map(x => [x.id, x.id === 'sp_praxis' && SPIEL[c.jg] ? 'Sportspiel: ' + SPIEL[c.jg] : x.n, PAL[u.cat]]), u.disc, 'sportDisc')}
     ${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
     <p class="muted small">${d.rate ? 'Nochmal auf die gewählte Bewertung tippen entfernt sie.' : 'Mehrere Versuche: es zählt immer der beste.'}</p>
@@ -413,13 +446,14 @@ function Tur(c, sid) {
 function Swim(c, sid) {
   const s = stud(c, sid), sm = sem() || 1, sp = S(c, sm); const o = sp.sw[sid] || {};
   const idx = c.st.findIndex(x => x.id === sid), prev = c.st[idx - 1], next = c.st[idx + 1];
-  const grp = (k, key) => `<h3>${SW[k].n}</h3><div class="card">${SW[k].ex.map((n, i) => `<button class="arow ${o[key + i] ? 'on' : ''}" ${A('swTick', { s: sid, k: key + i })}><span>${o[key + i] ? '✓' : '○'} ${esc(n)}</span></button>`).join('')}</div>`;
-  return `${topBar('Schwimmen', c.name, `c/${c.id}/sport`)}<main>
+  const key = { fahrt: 'f', all: 'a', helfer: 'h' }, done = { fahrt: SW.fahrt.ex.every((_, i) => o['f' + i]), all: swAllOk(o), helfer: SW.helfer.ex.every((_, i) => o['h' + i]) };
+  const grp = k => `<h3 class="${done[k] ? 'ok3' : ''}">${done[k] ? '✓ ' : ''}${SW[k].n}</h3><div class="card">${SW[k].ex.map((n, i) => `<button class="arow ${o[key[k] + i] ? 'on' : ''}" ${A('swTick', { s: sid, k: key[k] + i })}><span>${o[key[k] + i] ? '✓' : '○'} ${esc(n)}${k === 'all' && i === SW.all.th ? ' <small>(Theorie – für die Note nicht nötig)</small>' : ''}</span></button>`).join('')}</div>`;
+  const order = ['fahrt', 'all', 'helfer'].sort((x, y) => (done[y] ? 1 : 0) - (done[x] ? 1 : 0));
+  return `${topBar('Schwimmabzeichen', c.name, `c/${c.id}/sport`)}<main>
     <div class="who"><button ${prev ? A('nav', `c/${c.id}/sw/${prev.id}`) : 'disabled'}>‹</button><b>${esc(s.n)}</b><button ${next ? A('nav', `c/${c.id}/sw/${next.id}`) : 'disabled'}>›</button></div>
-    ${grp('fahrt', 'f')}${grp('all', 'a')}${grp('helfer', 'h')}
-    <div class="card sum"><b>${swStatus(o) || 'noch nicht bestanden'}</b></div></main>`;
+    <div class="card sum"><b>${swStatus(o) ? 'Bestanden: ' + swStatus(o) : 'Noch nichts bestanden'}</b>${swAllOk(o) ? '<br><span class="muted">Allround geschafft = Note 1 für den Ausweis. Die 100-m-Zeit zählt zusätzlich.</span>' : ''}</div>
+    ${order.map(grp).join('')}</main>`;
 }
-
 function bmiHtml(c, s, o) {
   const b = bmiOf(o); if (b == null) return '<span class="muted">–</span>';
   const [k, l] = bmiCat(b, ageOf(c, s), s.s); return `<b>${fmt(b)}</b><span class="bc bc-${k}">${l}</span>`;
@@ -549,8 +583,9 @@ function Werte(c) {
   return `<div class="wz" id="wz">${topBar(d.n, 'Sport · Werte zeigen', 'c/' + c.id)}<main>
     <div class="chips"><button class="chip ${w.sex === 'M' ? 'on' : ''}" ${A('wzSex', 'M')}>M</button><button class="chip ${w.sex === 'W' ? 'on' : ''}" ${A('wzSex', 'W')}>W</button>
     <select id="wzjg" class="chip">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${w.jg == n ? 'selected' : ''}>${n}. Klasse</option>`).join('')}</select></div>
-    ${chips(CATS.map(x => [x.id, x.n]), w.cat, 'wzCat')}${chips(ds.map(x => [x.id, x.n]), w.disc, 'wzDisc')}
+    ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), w.cat, 'wzCat')}${chips(ds.map(x => [x.id, x.n, PAL[w.cat]]), w.disc, 'wzDisc')}
     ${body}${foot}
+    <div class="row"><button class="btn sec" ${A('exportWerte')}>Alle Sport-Werte als Excel</button></div>
     <div class="row">${(!d.special || d.special === 'tur') && !d.rate ? `<button class="btn sec" ${A('editThr', d.id)}>Werte ändern</button>` : ''}${d.custom ? `<button class="btn danger" ${A('delCustom', d.id)}>Test löschen</button>` : ''}</div></main></div>`;
 }
 
@@ -573,11 +608,10 @@ function Settings() {
     <div class="card"><label class="inl">2. Semester beginnt am <span><input type="number" id="s2d" min="1" max="31" value="${(db.cfg.sem2 || { d: 1 }).d}" style="width:60px"> . <input type="number" id="s2m" min="1" max="12" value="${(db.cfg.sem2 || { m: 2 }).m}" style="width:60px"> .</span></label>
     <label class="inl">Sicherung erinnern nach (Tagen) <input type="number" id="bkd" min="1" max="60" value="${db.cfg.bkDays || 7}"></label></div>
     <button class="btn" ${A('saveSettings')}>Speichern</button>
-    <h3>Daten sichern</h3>
-    <button class="btn sec" ${A('backup')}>Sicherung speichern (Datei → OneDrive)</button>
-    <button class="btn sec" ${A('restore')}>Sicherung einspielen</button>
-    <input type="file" id="rfile" accept=".json,application/json" hidden>
+    <h3>Sicherung einspielen</h3>
+    <button class="btn sec" ${A('restore')}>Sicherung einspielen (Excel- oder Datendatei)</button>
+    <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 3</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 4</p></main>`;
 }

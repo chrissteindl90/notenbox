@@ -44,7 +44,7 @@ const DISCS = [
 
   { id: 'ge_pkt', k: 'ge', n: 'Gerätturnen (Punkte)', u: 'Punkte', special: 'tur', t: { M: R('16 14 12 9', '20 17 14 11', '22 19 15 12', '24 21 17 13', '25 22 18 13', '25 22 18 13', '27 24 19 14', '27 24 19 14') } },
 
-  { id: 'sw_check', k: 'sw', n: 'Fahrten-/Allroundschwimmer', special: 'sw' },
+  { id: 'sw_check', k: 'sw', n: 'Schwimmabzeichen', special: 'sw' },
   { id: 'sw_100', k: 'sw', n: '100 m Freistil', u: 'min:s', lo: 1, fmt: 'time', t: { M: R('x', '2:30 2:45 3:00 3:20', 'x', 'x', 'x', 'x', 'x', 'x') } },
 
   { id: 'ko_lieg', k: 'ko', n: 'Liegestütz', u: 'Stk', info: c => (c <= 2 ? 'Softball' : 'Tennisball'), t: { M: R('10 8 6 3', '15 12 9 5', '15 12 9 5', '20 15 12 8', '25 19 15 10', '25 19 15 10', '30 24 20 14', '30 24 20 14') } },
@@ -75,7 +75,7 @@ const TUR = {
 const SW = {
   fahrt: { n: 'Fahrtenschwimmer (ab 9 J.)', ex: ['15 Min. Dauerschwimmen', '10 m Streckentauchen', 'Tieftauchen (ca. 2 m, 2,5 kg)', '50 m Rückenschwimmen ohne Armtätigkeit', 'Kopfsprung (1 m) oder Sprung (3 m)', '10 Baderegeln'] },
   helfer: { n: 'Helferschein (ab 13 J.)', ex: ['100 m Schwimmen in Alltagskleidung', '15 m Streckentauchen', 'Tieftauchen: 2× ca. 2,5 kg heraufholen (insgesamt 5 min)', '3 Teller/Ringe bei einem Tauchversuch heraufholen', 'Paketsprung aus 2–3 m Höhe', 'Retten: je 25 m Kopf-, Achsel- und Fesselgriff (gleich schwere Person)', '50 m Ziehen einer gleich schweren Person', 'Befreiungs- und Bergegriffe', 'Kenntnis der Rettungsgeräte und der Selbstrettung', 'Erste Hilfe bei Wasserunfällen, Wiederbelebung', 'Kenntnisse zum Wasserrettungswesen'] },
-  all: { n: 'Allroundschwimmer (ab 11 J.)', ex: ['200 m in zwei Lagen (100 m Brust, 100 m Rücken)', '100 m in beliebigem Stil in 2:30', '10 m Streckentauchen', 'Tieftauchen (ca. 2 m)', '25 m Transportieren einer gleich schweren Person', 'Selbstrettung', '10 Baderegeln'] }
+  all: { th: 6, n: 'Allroundschwimmer (ab 11 J.)', ex: ['200 m in zwei Lagen (100 m Brust, 100 m Rücken)', '100 m in beliebigem Stil in 2:30', '10 m Streckentauchen', 'Tieftauchen (ca. 2 m)', '25 m Transportieren einer gleich schweren Person', 'Selbstrettung', '10 Baderegeln'] }
 };
 
 // GEO-Leistungsarten: Gewichtung (änderbar), Standard-Bewertungsart
@@ -110,3 +110,6 @@ const BMI_REF = {
   M: { 10: [14.6, 20.6, 23.4, 28.4], 11: [15.0, 21.5, 24.5, 30.1], 12: [15.4, 22.3, 25.5, 31.4], 13: [15.9, 23.0, 26.2, 32.1], 14: [16.5, 23.7, 26.9, 32.6], 15: [17.0, 24.4, 27.5, 33.0], 16: [17.6, 24.9, 28.0, 33.1], 17: [18.1, 25.5, 28.4, 33.2] },
   W: { 10: [14.5, 20.8, 23.5, 28.2], 11: [14.9, 21.6, 24.5, 29.4], 12: [15.4, 22.5, 25.5, 30.5], 13: [16.1, 23.3, 26.4, 31.3], 14: [16.7, 24.1, 27.0, 31.7], 15: [17.3, 24.6, 27.5, 31.9], 16: [17.8, 25.1, 28.0, 32.5], 17: [18.3, 25.8, 28.8, 33.6] }
 };
+
+// Pastellfarben: [Hintergrund, Rahmen/Auswahl]
+const PAL = { kf: ['#d4efe9', '#2a8a7a'], la: ['#fdf0b8', '#b08900'], ge: ['#e3d9f6', '#7a58c0'], sw: ['#c8defa', '#2f6fb8'], ko: ['#fad7d7', '#c0504d'], koo: ['#fbe0c3', '#c27a2a'], sp: ['#d9f0d0', '#4c9a3a'], sem: ['#dfe3f3', '#5b6fb0'], jahr: ['#f2dff0', '#a24f9c'], geo: ['#dff1e3', '#2f8a4d'], sport: ['#d6def2', '#3f63ad'] };
