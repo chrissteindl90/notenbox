@@ -13,30 +13,31 @@ const CATS = [
 
 const PF2 = { l: ['Bestanden', 'Nicht bestanden'], g: [1, 5] };
 const SPD = (() => {
-  const tst = (id, k, n, jg, desc, vals) => ({ id, k: 'sp', n, u: 'Pkt', cls: [jg], exact: 1, desc, t: { M: { [jg]: vals }, W: { [jg]: vals } } });
-  const rt = (id, n, jg, desc) => ({ id, k: 'sp', n, rate: 1, cls: [jg], desc });
+  const ALL = v => { const o = {}; for (let j = 1; j <= 8; j++) o[j] = v; return o; };
   const V = '10 8 6 4'.split(' ');
-  const out = [];
-  [[1, 'fb', 'Fußball'], [2, 'hb', 'Handball'], [3, 'bb', 'Basketball'], [4, 'vb', 'Volleyball']].forEach(([jg, p, nm]) => { out.push(rt('sp_' + p + '_th', nm + ': Theorie', jg), rt('sp_' + p + '_sf', nm + ': Spielfähigkeit', jg)); });
-  out.splice(2, 0,
-    tst('sp_fb_tor', 'sp', 'Fußball: Torschuss', 1, 'Torschuss auf ein Tor, der Ball muss in der Luft die Torlinie überqueren.', V),
-    tst('sp_fb_pass', 'sp', 'Fußball: Pass', 1, 'Pass aus einer bestimmten Distanz gegen eine liegende Langbank.', V),
-    Object.assign(rt('sp_fb_dri', 'Fußball: Dribbling', 1, 'Einen Parkour bewältigen.')));
-  const H = out.findIndex(x => x.id === 'sp_hb_th');
-  out.splice(H + 1, 0,
-    tst('sp_hb_wurf', 'sp', 'Handball: Torwurf', 2, 'Sprungwurf auf das Tor (Ziele im Tor).', V),
-    tst('sp_hb_pass', 'sp', 'Handball: Pass', 2, 'Passen in der Bewegung zu zweit.', V));
-  const B = out.findIndex(x => x.id === 'sp_bb_th');
-  out.splice(B + 1, 0,
-    tst('sp_bb_leger', 'sp', 'Basketball: Korbleger', 3, '5 Korbleger rechts, 5 Korbleger links. Technik wichtiger als Treffer.', V),
-    rt('sp_bb_park', 'Basketball: Parkour', 3, 'Dribbling-Parkour auf Zeit.'),
-    tst('sp_bb_pass', 'sp', 'Basketball: Pass', 3, 'Druckpass gegen die Wand.', V));
-  const Vv = out.findIndex(x => x.id === 'sp_vb_th');
-  out.splice(Vv + 1, 0,
-    tst('sp_vb_pritsch', 'sp', 'Volleyball: Pritschen', 4, '10-mal selbst Pritschen in einem Bereich.', V),
-    tst('sp_vb_bagger', 'sp', 'Volleyball: Baggern', 4, '10-mal selbst Baggern. Das erste Aufwerfen wird gepritscht.', V),
-    tst('sp_vb_serv', 'sp', 'Volleyball: Service', 4, 'Service von unten oder oben über das Netz ins andere Feld.', '5 4 3 2'.split(' ')));
-  return out;
+  const tst = (g, gn, id, sn, desc, vals) => ({ id: 'sp_' + g + '_' + id, k: 'sp', g, gn, sn, n: gn + ': ' + sn, u: 'Pkt', desc, t: { M: ALL(vals || V), W: ALL(vals || V) } });
+  const rt = (g, gn, id, sn, desc) => ({ id: 'sp_' + g + '_' + id, k: 'sp', g, gn, sn, n: gn + ': ' + sn, rate: 1, desc });
+  return [
+    rt('fb', 'Fußball', 'th', 'Theorie'),
+    tst('fb', 'Fußball', 'tor', 'Torschuss', 'Torschuss auf ein Tor, der Ball muss in der Luft die Torlinie überqueren.'),
+    tst('fb', 'Fußball', 'pass', 'Pass', 'Pass aus einer bestimmten Distanz gegen eine liegende Langbank.'),
+    rt('fb', 'Fußball', 'dri', 'Dribbling', 'Einen Parkour bewältigen.'),
+    rt('fb', 'Fußball', 'sf', 'Spielfähigkeit'),
+    rt('hb', 'Handball', 'th', 'Theorie'),
+    tst('hb', 'Handball', 'wurf', 'Torwurf', 'Sprungwurf auf das Tor (Ziele im Tor).'),
+    tst('hb', 'Handball', 'pass', 'Pass', 'Passen in der Bewegung zu zweit.'),
+    rt('hb', 'Handball', 'sf', 'Spielfähigkeit'),
+    rt('bb', 'Basketball', 'th', 'Theorie'),
+    tst('bb', 'Basketball', 'leger', 'Korbleger', '5 Korbleger rechts, 5 Korbleger links. Technik wichtiger als Treffer.'),
+    rt('bb', 'Basketball', 'park', 'Parkour', 'Dribbling-Parkour auf Zeit.'),
+    tst('bb', 'Basketball', 'pass', 'Pass', 'Druckpass gegen die Wand.'),
+    rt('bb', 'Basketball', 'sf', 'Spielfähigkeit'),
+    rt('vb', 'Volleyball', 'th', 'Theorie'),
+    tst('vb', 'Volleyball', 'pritsch', 'Pritschen', '10-mal selbst Pritschen in einem Bereich.'),
+    tst('vb', 'Volleyball', 'bagger', 'Baggern', '10-mal selbst Baggern. Das erste Aufwerfen wird gepritscht.'),
+    tst('vb', 'Volleyball', 'serv', 'Service', 'Service von unten oder oben über das Netz ins andere Feld.', '5 4 3 2'.split(' ')),
+    rt('vb', 'Volleyball', 'sf', 'Spielfähigkeit')
+  ];
 })();
 
 // lo = kleiner ist besser, fmt = Eingabeformat
@@ -83,18 +84,17 @@ const DISCS = [
   { id: 'ko_stange', k: 'ko', n: 'Stangenklettern', rate: 1 },
   { id: 'ko_plank', k: 'ko', n: 'Plank', u: 'min:s', fmt: 'time', exact: 1, t: { M: { 5: ['3:00', '2:15', '1:30', '0:45'] } } },
 
-  { id: 'koo_tuch', k: 'koo', n: 'Jonglieren Tücher', special: 'jong', jt: { 1: [30, 15], 2: [40, 20] } },
-  { id: 'koo_ball', k: 'koo', n: 'Jonglieren Bälle', special: 'jong', jt: { 3: [30, 15], 4: [30, 15], 5: [30, 20], 6: [30, 20], 7: [30], 8: [30] } },
-  { id: 'koo_keule', k: 'koo', n: 'Jonglieren Keulen', special: 'jong', jt: { 4: [30, 15], 5: [30, 15], 6: [30, 15], 7: [30, 15], 8: [30, 15] } },
+  { id: 'koo_tuch', k: 'koo', g: 'jong', gn: 'Jonglieren', sn: 'Tücher', n: 'Jonglieren Tücher', special: 'jong', jt: { 1: [30, 15], 2: [40, 20] } },
+  { id: 'koo_ball', k: 'koo', g: 'jong', gn: 'Jonglieren', sn: 'Bälle', n: 'Jonglieren Bälle', special: 'jong', jt: { 3: [30, 15], 4: [30, 15], 5: [30, 20], 6: [30, 20], 7: [30], 8: [30] } },
+  { id: 'koo_keule', k: 'koo', g: 'jong', gn: 'Jonglieren', sn: 'Keulen', n: 'Jonglieren Keulen', special: 'jong', jt: { 4: [30, 15], 5: [30, 15], 6: [30, 15], 7: [30, 15], 8: [30, 15] } },
   { id: 'koo_stelz', k: 'koo', n: 'Stelzen gehen', pf: PF2 },
   { id: 'koo_slack', k: 'koo', n: 'Slackline gehen', pf: PF2 },
   { id: 'koo_einrad', k: 'koo', n: 'Einrad fahren', pf: PF2 },
   { id: 'koo_pedalo', k: 'koo', n: 'Pedalo fahren', pf: PF2 },
   { id: 'koo_seil', k: 'koo', n: 'Seilspringen Choreo', pf: PF2 },
 
-  // Sportspiele: Schwerpunkt je Klasse (1 Fußball, 2 Handball, 3 Basketball, 4 Volleyball), ab Klasse 5 allgemein
-  ...SPD,
-  { id: 'sp_praxis', k: 'sp', n: 'Sportspiel (Praxis)', rate: 1, cls: [5, 6, 7, 8] }
+  // Sportspiele: alle vier Sportarten in allen Klassen
+  ...SPD
 ];
 
 // Jonglieren: Material und Ziel je Klasse

@@ -86,6 +86,7 @@ const actions = {
   },
   exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
+  sportSw: ({ v }) => { ui.sport.sw = v; render(); },
   sportEnter: ({ s, d }) => {
     const c = curClass(), sm = sem() || 1, sp = S(c, sm), st = stud(c, s), dd = discOf(d);
     const arr = ((sp.res[s] || {})[d] || []);
@@ -166,6 +167,7 @@ const actions = {
   rmSt: i => { ui.form.st.splice(i, 1); render(); },
   addSt: () => { ui.form.st.push({ id: uid(), n: '', s: 'M', b: '' }); render(); setTimeout(() => { const l = document.querySelectorAll('.nm'); l[l.length - 1] && l[l.length - 1].focus(); }, 30); },
   pickFile: () => document.getElementById('file').click(),
+  swapNames: () => { if (!confirm('Bei allen Namen dieser Liste den letzten Namensteil nach vorne stellen (aus „Max Mustermann“ wird „Mustermann Max“)? Das gilt nur, wenn aktuell Vorname zuerst steht. Namen mit zwei Nachnamen bitte danach prüfen.')) return; ui.form.st.forEach(s => { const t = String(s.n || '').trim().split(/\s+/); if (t.length > 1) s.n = t[t.length - 1] + ' ' + t.slice(0, -1).join(' '); }); toast('Namen umgedreht – bitte kurz prüfen'); render(); },
   pasteList: () => openFormSheet(`<h2>Namen einfügen</h2><p class="muted small">Eine Person pro Zeile. Optional mit Semikolon oder Tab: Name; M/W; Geburtsdatum.</p><textarea name="t" rows="10"></textarea>`, v => { addParsed(v('t').split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.includes(';') ? l.split(';') : [l])); }),
   saveClass: () => {
     const f = ui.form; f.st = f.st.filter(s => s.n.trim()); if (!f.name.trim()) return toast('Bitte Klassennamen eingeben'); if (!f.subj.length) return toast('Bitte mindestens ein Fach wählen');
@@ -203,7 +205,7 @@ const actions = {
 };
 const curClass = () => cls(location.hash.split('/')[2]);
 
-const LOCKED = new Set(['attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'rate', 'turTick', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
+const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'rate', 'turTick', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.closest('.ov [data-k]')) return;
   const f = actions[el.dataset.a]; if (!f) return;
@@ -242,17 +244,41 @@ document.addEventListener('change', async e => {
   }
 });
 function deliverFiles(files, title) {
-  // Datei ist fertig: zwei große Knöpfe, jeder Tipp ist eine frische Nutzeraktion (nötig fürs Teilen-Fenster)
+  // Datei ist fertig: große Knöpfe, jeder Tipp ist eine frische Nutzeraktion (nötig fürs Teilen-Fenster)
   return new Promise(resolve => {
-    let done = false; const canShare = !!(navigator.canShare && navigator.canShare({ files }));
+    let done = false;
+    const can = o => { try { return !!(navigator.canShare && navigator.canShare(o)); } catch (e) { return false; } };
+    const canShare = !!navigator.share; const canPick = typeof window.showSaveFilePicker === 'function';
     const ov = overlay(`<h2>${esc(title || 'Datei')} ist fertig</h2><p class="muted small">${esc(files.map(f => f.name).join(', '))}</p>
-      ${canShare ? '<button class="btn" data-k="share">Teilen / in OneDrive speichern</button>' : '<p class="muted small">Teilen ist auf diesem Gerät nicht verfügbar.</p>'}
+      ${canShare ? '<button class="btn" data-k="share">Teilen: Speicherort wählen (OneDrive, Dateien, andere Apps)</button>' : ''}
+      ${canPick ? '<button class="btn" data-k="pick">Speicherort auswählen …</button>' : ''}
       <button class="btn sec" data-k="dl">Auf dem Handy speichern (Ordner „Downloads“)</button>
+      <p class="warn" id="dlerr" style="display:none"></p>
       <button class="btn sec" data-k="x">Schließen</button>`, async (e, o) => {
       const k = e.target.closest('[data-k]'); if (!k) return;
+      const err = t => { const b = o.querySelector('#dlerr'); if (b) { b.style.display = 'block'; b.textContent = t; } };
       if (k.dataset.k === 'x') return o.remove();
-      if (k.dataset.k === 'share') { try { await navigator.share({ files, title }); done = true; toast('Fertig: im Teilen-Fenster OneDrive wählen'); o.remove(); } catch (x) { if (x.name !== 'AbortError') { console.error(x); toast('Teilen nicht möglich: bitte „Auf dem Handy speichern“ wählen'); } } }
-      if (k.dataset.k === 'dl') { files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }); done = true; toast('Gespeichert im Ordner „Downloads“'); o.remove(); }
+      if (k.dataset.k === 'share') {
+        // 1. Versuch: Dateien mit Titel, 2. Versuch: nur die Dateien, 3. Versuch: Datei als allgemeiner Typ
+        const tries = [{ files, title }, { files }, { files: files.map(f => new File([f], f.name, { type: 'application/octet-stream' })) }];
+        let last = null;
+        for (const t of tries) {
+          if (!can({ files: t.files })) { last = last || new Error('canShare=false'); continue; }
+          try { await navigator.share(t); done = true; toast('Fertig'); o.remove(); return; }
+          catch (x) { if (x && x.name === 'AbortError') return; last = x; console.error(x); }
+        }
+        err('Teilen hat auf diesem Gerät nicht geklappt (' + (last ? (last.name || '') + ' ' + (last.message || '') : '?') + '). Bitte „Auf dem Handy speichern“ wählen: die Datei liegt dann in „Downloads“ und kann in der Dateien-App in OneDrive verschoben werden.');
+      }
+      if (k.dataset.k === 'pick') {
+        try {
+          for (const f of files) { const h = await window.showSaveFilePicker({ suggestedName: f.name, types: [{ description: 'Datei', accept: { [f.type || 'application/octet-stream']: ['.' + f.name.split('.').pop()] } }] }); const w = await h.createWritable(); await w.write(f); await w.close(); }
+          done = true; toast('Gespeichert'); o.remove();
+        } catch (x) { if (!x || x.name !== 'AbortError') err('Speichern nicht möglich (' + ((x && x.message) || x) + ').'); }
+      }
+      if (k.dataset.k === 'dl') {
+        try { files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }); done = true; toast('Gespeichert im Ordner „Downloads“'); o.remove(); }
+        catch (x) { err('Speichern nicht möglich (' + ((x && x.message) || x) + ').'); }
+      }
     });
     const mo = new MutationObserver(() => { if (!document.body.contains(ov)) { mo.disconnect(); resolve(done); } }); mo.observe(document.body, { childList: true });
   });
@@ -445,3 +471,82 @@ db.custom.forEach(d => { if (!DISCS.find(x => x.id === d.id)) DISCS.push(d); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 render();
+
+/* ---------- Cooper-Test: Runden zählen ---------- */
+const CPK = 'notenbox.cp';
+const cpLoad = () => { try { return JSON.parse(localStorage.getItem(CPK)) || null; } catch (e) { return null; } };
+const cpSave = () => { try { if (ui.cp) localStorage.setItem(CPK, JSON.stringify(ui.cp)); else localStorage.removeItem(CPK); } catch (e) { } };
+ui.cp = cpLoad();
+let cpAudio = null, cpInt = null, cpWake = null;
+const cpCtx = () => { try { if (!cpAudio) cpAudio = new (window.AudioContext || window.webkitAudioContext)(); if (cpAudio.state === 'suspended') cpAudio.resume(); } catch (e) { } return cpAudio; };
+function cpTone(freq, t0, dur, type, vol) {
+  const a = cpCtx(); if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.value = freq;
+  const t = a.currentTime + t0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.5, t + 0.02); g.gain.setValueAtTime(vol || 0.5, t + dur - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const cpBeep = n => { for (let i = 0; i < n; i++) cpTone(1000, i * 0.35, 0.22, 'sine', 0.6); try { navigator.vibrate && navigator.vibrate(n === 1 ? 200 : [200, 100, 200]); } catch (e) { } };
+const cpHorn = () => { cpTone(392, 0, 2.4, 'sawtooth', 0.5); cpTone(311, 0, 2.4, 'sawtooth', 0.4); try { navigator.vibrate && navigator.vibrate([600, 150, 600]); } catch (e) { } };
+const cpFmt = s => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const cpLeft = () => Math.max(0, Math.ceil((ui.cp.end - Date.now()) / 1000));
+const cpMeters = (cp, sid) => ((cp.laps[sid] || 0) + (cp.q[sid] || 0)) * 230;
+function cpTick() {
+  const cp = ui.cp; if (!cp || cp.phase !== 'run') { clearInterval(cpInt); cpInt = null; return; }
+  const left = cpLeft(), el = document.getElementById('cpT'); if (el) el.textContent = cpFmt(left);
+  let ch = false;
+  if (left <= 360 && !cp.f6 && left > 300) { cp.f6 = 1; cpBeep(1); ch = true; } else if (left <= 300) cp.f6 = 1;
+  if (left <= 60 && !cp.f1 && left > 50) { cp.f1 = 1; cpBeep(2); ch = true; } else if (left <= 50) cp.f1 = 1;
+  if (left <= 0) { cp.phase = 'done'; cp.f0 = 1; cpHorn(); cpSave(); clearInterval(cpInt); cpInt = null; try { cpWake && cpWake.release(); } catch (e) { } if (/\/cooper$/.test(location.hash)) render(); return; }
+  if (ch) cpSave();
+}
+function cpEnsure() { if (ui.cp && ui.cp.phase === 'run' && !cpInt) { cpInt = setInterval(cpTick, 250); cpTick(); } }
+function Cooper(c) {
+  let cp = ui.cp; if (cp && cp.cid !== c.id) cp = null;
+  const back = `c/${c.id}/sport`;
+  if (!cp) cp = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] };
+  if (cp.phase === 'pick') {
+    return `${topBar('Cooper-Test zählen', c.name, back)}<main>
+      <p class="muted">Wer läuft gerade? Nur diese Schüler:innen werden angezeigt.</p>
+      <div class="row"><button class="btn sec" ${A('cpAll', 1)}>Alle</button><button class="btn sec" ${A('cpAll', 0)}>Keine</button></div>
+      <div class="card">${c.st.map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+      <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Start: 12 Minuten (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
+      <p class="muted small">Töne bei 6 Minuten und 1 Minute Rest, zum Schluss eine Tröte. Ton am Handy einschalten, Bildschirm bleibt an.</p></main>`;
+  }
+  setTimeout(cpEnsure, 0);
+  const run = cp.phase === 'run', names = id => esc(stud(c, id).n);
+  const rows = cp.order.map(id => run
+    ? `<div class="cprow"><button class="cpb" ${A('cpLap', id)}><span>${names(id)}</span><b>${cp.laps[id] || 0}</b></button><button class="cpm" ${A('cpUndo', id)} aria-label="Runde zurück">−</button></div>`
+    : `<div class="cpd"><div class="cpn"><span>${names(id)}</span><b>${cp.laps[id] || 0}${cp.q[id] ? ' ' + ({ 0.25: '¼', 0.5: '½', 0.75: '¾' })[cp.q[id]] : ''} Runden · ${Math.round(cpMeters(cp, id))} m</b></div>
+      <div class="cpq">${[0.25, 0.5, 0.75].map(q => `<button class="rt ${cp.q[id] === q ? 'on' : ''}" ${A('cpQ', { s: id, q })}>${({ 0.25: '¼', 0.5: '½', 0.75: '¾' })[q]}</button>`).join('')}<button class="cpm" ${A('cpUndo', id)}>−1</button><button class="cpm" ${A('cpPlus', id)}>+1</button></div></div>`).join('');
+  return `${topBar('Cooper-Test zählen', c.name, back)}<main>
+    <div class="cpT ${run ? '' : 'end'}" id="cpT">${cpFmt(run ? cpLeft() : 0)}</div>
+    <p class="muted small" style="text-align:center">${run ? 'Tipp auf den Namen = eine Runde mehr. Der/die Läufer:in rutscht nach unten.' : 'Zeit ist aus. Noch Viertel-Runden ergänzen, dann übernehmen.'}</p>
+    <div class="card">${rows}</div>
+    ${run ? `<button class="btn sec" ${A('cpEnd')}>Vorzeitig beenden</button>` : `<button class="btn" ${A('cpFin')}>Fertig: Werte den Schüler:innen zuordnen</button>`}
+    <button class="btn danger" ${A('cpCancel')}>Abbrechen (nichts speichern)</button></main>`;
+}
+Object.assign(actions, {
+  cpOpen: () => { nav(`c/${curClass().id}/cooper`); },
+  cpSel: id => { const c = curClass(); const d = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = d.sel.includes(id) ? d.sel.filter(x => x !== id) : [...d.sel, id]; render(); },
+  cpAll: v => { const c = curClass(); const d = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v ? c.st.map(s => s.id) : []; render(); },
+  cpStart: () => {
+    const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
+    const d = ui.cpDraft; if (!d || !d.sel.length) return; cpCtx(); cpTone(880, 0, 0.15, 'sine', 0.4);
+    ui.cp = { cid: c.id, sm: sem() || 1, phase: 'run', end: Date.now() + 720000, order: c.st.filter(s => d.sel.includes(s.id)).map(s => s.id), laps: {}, q: {}, f6: 0, f1: 0, f0: 0 }; ui.cpDraft = null; cpSave();
+    try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { cpWake = w; }).catch(() => { }); } catch (e) { }
+    render();
+  },
+  cpLap: id => { const cp = ui.cp; if (!cp || cp.phase !== 'run') return; cp.laps[id] = (cp.laps[id] || 0) + 1; cp.order = cp.order.filter(x => x !== id).concat(id); cpSave(); render(); },
+  cpUndo: id => { const cp = ui.cp; if (!cp) return; if ((cp.laps[id] || 0) > 0) cp.laps[id]--; cpSave(); render(); },
+  cpPlus: id => { const cp = ui.cp; if (!cp) return; cp.laps[id] = (cp.laps[id] || 0) + 1; cpSave(); render(); },
+  cpQ: ({ s, q }) => { const cp = ui.cp; if (!cp) return; if (cp.q[s] === q) delete cp.q[s]; else cp.q[s] = q; cpSave(); render(); },
+  cpEnd: () => { const cp = ui.cp; if (!cp || !confirm('Test jetzt beenden?')) return; cp.phase = 'done'; cp.f0 = 1; cpSave(); render(); },
+  cpCancel: () => { if (!confirm('Zählung abbrechen? Es wird nichts gespeichert.')) return; ui.cp = null; ui.cpDraft = null; cpSave(); clearInterval(cpInt); cpInt = null; nav(`c/${curClass().id}/sport`); },
+  cpFin: () => {
+    const cp = ui.cp, c = curClass(); if (!cp) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
+    const sp = S(c, cp.sm); let n = 0;
+    cp.order.forEach(id => { const m = cpMeters(cp, id); if (m <= 0) return; sp.res[id] = sp.res[id] || {}; sp.res[id].la_cooper = [...(sp.res[id].la_cooper || []), String(Math.round(m * 10) / 10)]; stamp(c, cp.sm, id, 'la_cooper'); n++; });
+    ui.cp = null; cpSave(); ui.sport.cat = 'la'; ui.sport.disc = 'la_cooper'; save(); toast(n + ' Ergebnis' + (n === 1 ? '' : 'se') + ' übernommen'); nav(`c/${c.id}/sport`);
+  }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.cp && ui.cp.phase === 'run') { try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { cpWake = w; }).catch(() => { }); } catch (e) { } cpTick(); } });
+setTimeout(cpEnsure, 500);

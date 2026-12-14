@@ -14,7 +14,10 @@ function defaults() {
   return { v: 1, cfg: { geo: { w: { test: 3, mp: 3, chk: 2, mwh: 1, swh: 1 }, plus: 0.1, split: [70, 30], cuts: [19, 17, 14, 11], max: 21 }, sport: { split: [70, 30] } }, classes: [], thr: {}, custom: [], mig2: 1, ui: { sem: 1, last: null, sy: null } };
 }
 let db = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); const f = defaults(); d.cfg = Object.assign(f.cfg, d.cfg); d.ui = Object.assign(f.ui, d.ui); d.thr = d.thr || {}; d.custom = d.custom || []; if (!d.mig2) { d.cfg.geo.split = [70, 30]; d.cfg.sport.split = [70, 30]; d.mig2 = 1; } return d; } } catch (e) { } return defaults(); })();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); } }
+const cmpSt = (x, y) => String(x.n || '').trim().localeCompare(String(y.n || '').trim(), 'de', { sensitivity: 'base' });
+const sortAllSt = () => db.classes.forEach(c => { if (c.st) c.st.sort(cmpSt); });
+sortAllSt();
+function save() { sortAllSt(); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); } }
 function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2600); }
 
 const cls = id => db.classes.find(c => c.id === id);
@@ -103,8 +106,9 @@ const dsFor = (cat, jg) => DISCS.filter(d => d.k === cat && !isNA(d, jg));
 const rmode = (d, jg, sex) => (d.rate || d.pf) ? 1 : (((!d.special || d.special === 'tur') && !thrOf(d, sex, jg)) ? 1 : 0);
 const rLab = d => (d.pf ? d.pf.l : RATE);
 const rGr = (d, r) => (d.pf ? d.pf.g[r - 1] : rateGrade(r, 4));
-const jongGr = (d, jg, b) => { const t = d.jt[jg]; return b >= t[0] ? 1 : (t[1] != null && b >= t[1] ? 3 : 5); };
-const jongTxt = (d, jg) => { const t = d.jt[jg]; return `Bestanden ab ${t[0]} Wdh.` + (t[1] != null ? ` · teilweise ab ${t[1]}` : ''); };
+const jtOf = (d, jg) => { let j = jg; while (j >= 1 && !d.jt[j]) j--; if (j < 1) { j = jg; while (j <= 8 && !d.jt[j]) j++; } return d.jt[j]; };
+const jongGr = (d, jg, b) => { const t = jtOf(d, jg); return b >= t[0] ? 1 : (t[1] != null && b >= t[1] ? 3 : 5); };
+const jongTxt = (d, jg) => { const t = jtOf(d, jg); return `Bestanden ab ${t[0]} Wdh.` + (t[1] != null ? ` · teilweise ab ${t[1]}` : ''); };
 
 /* ---------- Gerätturnen / Schwimmen ---------- */
 function turPts(o) {
@@ -132,6 +136,16 @@ function bmiCat(bmi, age, sex) {
 }
 
 /* ---------- Sport berechnen ---------- */
+const SW_SUB = [['fahrt', 'Fahrten'], ['all', 'Allround'], ['helfer', 'Helfer']];
+function grpChips(ds, sel, act, pal, sw) {
+  const cur = ds.find(d => d.id === sel), seen = {}, top = [];
+  ds.forEach(d => { if (d.g) { if (seen[d.g]) return; seen[d.g] = 1; top.push([d.id, d.gn, pal]); } else top.push([d.id, d.n, pal]); });
+  const selTop = cur && cur.g ? ds.find(d => d.g === cur.g).id : sel;
+  let h = chips(top, selTop, act);
+  if (cur && cur.g) h += chips(ds.filter(d => d.g === cur.g).map(d => [d.id, d.sn || d.n, pal]), sel, act);
+  else if (sw && cur && cur.special === 'sw') h += chips(SW_SUB.map(([k, l]) => [k, l, pal]), ui.sport.sw || 'fahrt', 'sportSw');
+  return h;
+}
 function sportCalc(c, sm, s) {
   const sp = S(c, sm), cats = {};
   CATS.forEach(cat => {
@@ -262,6 +276,7 @@ function render() {
       else if (r === 'att') h = Att(c);
       else if (r === 'sport') h = Sport(c);
       else if (r === 'tur') h = Tur(c, p[3]);
+      else if (r === 'cooper') h = Cooper(c);
       else if (r === 'sw') h = Swim(c, p[3]);
       else if (r === 'bmi') h = Bmi(c);
       else if (r === 'attstat') { ui.att.tab = 'out'; h = Att(c); }
@@ -361,9 +376,11 @@ function ClassForm(c, tab) {
     <div class="card"><label class="row chk"><input type="checkbox" data-sub="sport" ${f.subj.includes('sport') ? 'checked' : ''}> Sport</label><label class="row chk"><input type="checkbox" data-sub="geo" ${f.subj.includes('geo') ? 'checked' : ''}> Geographie und Wirtschaftskunde (GEO)</label></div>`;
   else if (ui.ce === 'st') body = `    <div class="row"><button class="btn sec" ${A('pickFile')}>Excel / CSV</button><button class="btn sec" ${A('pickPhoto')}>Foto / Screenshot</button></div>
     <button class="btn sec" ${A('pasteList')}>Namen einfügen</button>
+    <p class="warn"><b>Namensformat: Nachname Vorname</b> (z. B. „Mustermann Max“). Danach sortiert die App alle Listen alphabetisch.</p>
+    <button class="btn sec" ${A('swapNames')}>Alle Namen umdrehen (Vorname Nachname → Nachname Vorname)</button>
     <p class="muted small">Excel/CSV: erste Spalte Name, optional M/W und Geburtsdatum (auch aus OneDrive wählbar). Foto: Namen werden am Handy erkannt – danach bitte kurz prüfen.</p>
     <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="photo" accept="image/*" hidden>
-    <div class="card">${f.st.map((s, i) => `<div class="sg"><div class="srow"><input class="nm" data-i="${i}" value="${esc(s.n)}" placeholder="Name"><button class="sx ${s.s === 'M' ? 'on' : ''}" ${A('sex', { i, s: 'M' })} aria-label="männlich">M</button><button class="sx ${s.s === 'W' ? 'on' : ''}" ${A('sex', { i, s: 'W' })} aria-label="weiblich">W</button><button class="del" ${A('rmSt', i)}>✕</button></div><div class="srow bdr"><span class="muted small">Geburtsdatum</span><input type="date" class="bd" data-i="${i}" value="${esc(s.b || '')}"></div></div>`).join('') || '<p class="muted">Noch niemand. Datei oder Foto wählen, einfügen oder unten hinzufügen.</p>'}
+    <div class="card">${f.st.map((s, i) => `<div class="sg"><div class="srow"><input class="nm" data-i="${i}" value="${esc(s.n)}" placeholder="Nachname Vorname"><button class="sx ${s.s === 'M' ? 'on' : ''}" ${A('sex', { i, s: 'M' })} aria-label="männlich">M</button><button class="sx ${s.s === 'W' ? 'on' : ''}" ${A('sex', { i, s: 'W' })} aria-label="weiblich">W</button><button class="del" ${A('rmSt', i)}>✕</button></div><div class="srow bdr"><span class="muted small">Geburtsdatum</span><input type="date" class="bd" data-i="${i}" value="${esc(s.b || '')}"></div></div>`).join('') || '<p class="muted">Noch niemand. Datei oder Foto wählen, einfügen oder unten hinzufügen.</p>'}
     <button class="btn sec" ${A('addSt')}>+ Person hinzufügen</button></div>
     <p><b>${f.st.length} Schüler · ${m} M · ${f.st.length - m} W</b></p>
 `;
@@ -425,9 +442,9 @@ function Sport(c) {
     const ast = effStatus(c, 'sport', todayStr(), s.id);
     const dt = k => dtl(c, sm, s.id, k);
     const tag = ast && ast !== 'ok' ? `<i class="tag">${STATUS.sport.find(x => x[0] === ast)[1]}</i>` : '';
-    if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) { const r = (sp.rate[s.id] || {})[d.id]; return `<div class="rrow"><div class="rn">${esc(s.n)} ${tag}${dt(d.id)}</div><div class="rb">${rLab(d).map((l, i) => `<button class="rt ${r === i + 1 ? 'on' : ''}" ${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${l}</button>`).join('')}</div></div>`; }
+    if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) { const r = (sp.rate[s.id] || {})[d.id]; const gm = !d.rate && !d.pf ? rawBest(d, (sp.res[s.id] || {})[d.id]) : null; return `<div class="rrow"><div class="rn">${esc(s.n)} ${tag}${dt(d.id)}${gm != null ? ` <small class="muted">· gemessen: ${esc(gm)} ${esc(d.u || '')}</small>` : ''}</div><div class="rb">${rLab(d).map((l, i) => `<button class="rt ${r === i + 1 ? 'on' : ''}" ${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${l}</button>`).join('')}</div></div>`; }
     if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return `<button class="arow" ${A('nav', `c/${c.id}/tur/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${p ? p + ' P · ' + (f ? 'Note ' + f.g + ' (' + fmt(f.v) + ')' : '–') : '–'}</b></button>`; }
-    if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); return `<button class="arow" ${A('nav', `c/${c.id}/sw/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${st || '–'}</b></button>`; }
+    if (d.special === 'sw') { const o = sp.sw[s.id] || {}, sub = ui.sport.sw || 'fahrt', kk = { fahrt: 'f', all: 'a', helfer: 'h' }[sub], ex = SW[sub].ex; const idxs = ex.map((_, x) => x).filter(x => !(sub === 'all' && x === SW.all.th)); const n = idxs.filter(x => o[kk + x]).length; const ok = n === idxs.length; return `<button class="arow ${ok ? 'on' : ''}" ${A('nav', `c/${c.id}/sw/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${ok ? '✓ bestanden' : n ? n + ' / ' + idxs.length : '–'}</b></button>`; }
     const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); const f = rb != null && !d.special ? gradeOf(d, c.jg, s.s, rb) : null;
     const jok = d.special === 'jong' && rb != null ? ' · ' + ['', 'Bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(d, c.jg, num(rb))] : '';
     const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * 230;
@@ -437,10 +454,11 @@ function Sport(c) {
   return `${topBar('Sport', c.name + ' · ' + (sem() ? sem() + '. Semester' : '1. Semester'), 'c/' + c.id)}<main>
     ${semBar()}
     ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), u.cat, 'sportCat')}
-    ${chips(ds.map(x => [x.id, x.id === 'sp_praxis' && SPIEL[c.jg] ? 'Sportspiel: ' + SPIEL[c.jg] : x.n, PAL[u.cat]]), u.disc, 'sportDisc')}
+    ${grpChips(ds, u.disc, 'sportDisc', PAL[u.cat], true)}
     ${descBox(d)}
     ${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
+    ${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test: Runden zählen${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
     <p class="muted small">${d.rate || d.pf || missW ? 'Nochmal auf die gewählte Bewertung tippen entfernt sie.' : 'Mehrere Versuche: es zählt immer der beste.'}</p>
 </main>`;
 }
@@ -461,7 +479,7 @@ function Swim(c, sid) {
   const idx = c.st.findIndex(x => x.id === sid), prev = c.st[idx - 1], next = c.st[idx + 1];
   const key = { fahrt: 'f', all: 'a', helfer: 'h' }, done = { fahrt: SW.fahrt.ex.every((_, i) => o['f' + i]), all: swAllOk(o), helfer: SW.helfer.ex.every((_, i) => o['h' + i]) };
   const grp = k => `<h3 class="${done[k] ? 'ok3' : ''}">${done[k] ? '✓ ' : ''}${SW[k].n}</h3><div class="card">${SW[k].ex.map((n, i) => `<button class="arow ${o[key[k] + i] ? 'on' : ''}" ${A('swTick', { s: sid, k: key[k] + i })}><span>${o[key[k] + i] ? '✓' : '○'} ${esc(n)}${k === 'all' && i === SW.all.th ? ' <small>(Theorie – für die Note nicht nötig)</small>' : ''}</span></button>`).join('')}</div>`;
-  const order = ['fahrt', 'all', 'helfer'].sort((x, y) => (done[y] ? 1 : 0) - (done[x] ? 1 : 0));
+  const fk = ui.sport.sw || 'fahrt', order = ['fahrt', 'all', 'helfer'].sort((x, y) => (x === fk ? -2 : done[x] ? -1 : 0) - (y === fk ? -2 : done[y] ? -1 : 0));
   return `${topBar('Schwimmabzeichen', c.name, `c/${c.id}/sport`)}<main>
     <div class="who"><button ${prev ? A('nav', `c/${c.id}/sw/${prev.id}`) : 'disabled'}>‹</button><b>${esc(s.n)}</b><button ${next ? A('nav', `c/${c.id}/sw/${next.id}`) : 'disabled'}>›</button></div>
     <div class="card sum"><b>${swStatus(o) ? 'Bestanden: ' + swStatus(o) : 'Noch nichts bestanden'}</b>${swAllOk(o) ? '<br><span class="muted">Allround geschafft = Note 1 für den Ausweis. Die 100-m-Zeit zählt zusätzlich.</span>' : ''}</div>
@@ -563,7 +581,7 @@ function ShowStudent(c, sid) {
       <p class="muted small">${getSplit(c, 'geo')[0]} % Leistung · ${getSplit(c, 'geo')[1]} % Mitarbeit</p></div>
     <h2>Sport</h2>
     <div class="card"><button class="arow" ${toggle('sl')}><span>Leistung ${o.sl ? '▴' : '▾'}</span><b>${fmt(sa.L)}</b></button>
-      ${o.sl && sm ? `<div class="detail">${CATS.map(k => { const cc = sportCats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl"><span>${esc(i.d.n)}${dtl(c, sm, sid, i.d.id)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}</b></div>`).join(''); }).join('')}</div>` : ''}
+      ${o.sl ? `<div class="detail">${(sm ? [sm] : [1, 2]).map(x => { const cats = sm ? sportCats : sportCalc(c, x, s).cats; const body = CATS.map(k => { const cc = cats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl"><span>${esc(i.d.n)}${dtl(c, x, sid, i.d.id)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}</b></div>`).join(''); }).join(''); return (sm ? '' : `<h3>${x}. Semester</h3>`) + (body || '<p class="muted small">Noch keine Werte.</p>'); }).join('')}</div>` : ''}
       <div class="dl big"><span>Mitarbeit</span><b>${fmt(sa.M)}</b></div>
       <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(sa.T)}</b></div>${decide(sa.T)}
       <p class="muted small">${getSplit(c, 'sport')[0]} % Leistung · ${getSplit(c, 'sport')[1]} % Mitarbeit</p></div>
@@ -597,7 +615,7 @@ function Werte(c) {
   return `<div class="wz" id="wz">${topBar(d.n, 'Sport · Werte zeigen', 'c/' + c.id)}<main>
     <div class="chips"><button class="chip ${w.sex === 'M' ? 'on' : ''}" ${A('wzSex', 'M')}>M</button><button class="chip ${w.sex === 'W' ? 'on' : ''}" ${A('wzSex', 'W')}>W</button>
     <select id="wzjg" class="chip">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${w.jg == n ? 'selected' : ''}>${n}. Klasse</option>`).join('')}</select></div>
-    ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), w.cat, 'wzCat')}${chips(ds.map(x => [x.id, x.n, PAL[w.cat]]), w.disc, 'wzDisc')}
+    ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), w.cat, 'wzCat')}${grpChips(ds, w.disc, 'wzDisc', PAL[w.cat], false)}
     ${descBox(d)}
     ${body}${foot}
     <div class="row"><button class="btn sec" ${A('exportWerte')}>Alle Sport-Werte als Excel</button></div>
@@ -628,5 +646,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 5.0</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 5.5</p></main>`;
 }
