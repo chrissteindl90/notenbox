@@ -82,7 +82,7 @@ const actions = {
       const ws = wb.addWorksheet('_Daten', { state: 'hidden' }); const js = JSON.stringify(db); ws.addRow(['Notenbox-Sicherung. Diese Tabelle nicht ändern (wird beim Einspielen gelesen).']); for (let k = 0; k < js.length; k += 30000) ws.addRow([js.slice(k, k + 30000)]);
       files = [new File([await wb.xlsx.writeBuffer()], `Notenbox_Sicherung_${d}.xlsx`, { type: XL })];
     } catch (e) { console.error(e); toast('Excel-Baustein nicht verfügbar: es wird die reine Datendatei gesichert'); files = [new File([JSON.stringify(db)], `Notenbox_Sicherung_${d}.json`, { type: 'application/json' })]; }
-    if (await deliverFiles(files, 'Notenbox Sicherung')) { db.lastBackup = d; save(); render(); }
+    if (await deliverFiles(files, 'Notenbox Sicherung', { text: packText() })) { db.lastBackup = d; save(); render(); }
   },
   exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
@@ -199,12 +199,16 @@ const actions = {
     db.cfg.geo = g; db.cfg.sport.split = [+val('sl'), +val('sm')]; db.cfg.sem2 = { d: +val('s2d') || 1, m: +val('s2m') || 2 }; db.cfg.bkDays = +val('bkd') || 7; save(); toast('Gespeichert'); nav('');
   },
   backup: () => actions.backupAll(),
-  restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
+  delayCam: () => openDelay(),
+  restore: () => openRestore(),
+  restoreFile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
+  restoreText: () => openFormSheet('<h2>Sicherung aus Text</h2><p class="muted small">Den Sicherungstext (beginnt mit NOTENBOX1:) hier einfügen.</p><textarea name="t" rows="8" placeholder="NOTENBOX1:…"></textarea>', v => { unpackText(v('t')).then(adoptDb).catch(() => toast('Das ist kein gültiger Sicherungstext')); }),
   wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?') && confirm('Wirklich? Mache vorher eine Sicherung.')) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
   exportXlsx: id => exportXlsx(cls(id))
 };
 const curClass = () => cls(location.hash.split('/')[2]);
 
+function openRestore() { const ov = overlay('<h2>Sicherung einspielen</h2><button class="btn" data-a="restoreFile">Aus Datei (Excel)</button><button class="btn sec" data-a="restoreText">Aus Text einfügen</button>', (e, o) => { if (e.target.closest('[data-a]')) setTimeout(() => o.remove(), 0); }); }
 const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'rate', 'turTick', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.closest('.ov [data-k]')) return;
@@ -243,15 +247,16 @@ document.addEventListener('change', async e => {
     await doRestore(t.files[0]); t.value = '';
   }
 });
-function deliverFiles(files, title) {
+function deliverFiles(files, title, extra) {
   // Datei ist fertig: große Knöpfe, jeder Tipp ist eine frische Nutzeraktion (nötig fürs Teilen-Fenster)
   return new Promise(resolve => {
-    let done = false;
+    let done = false, variant = 0;
     const can = o => { try { return !!(navigator.canShare && navigator.canShare(o)); } catch (e) { return false; } };
     const canShare = !!navigator.share; const canPick = typeof window.showSaveFilePicker === 'function';
     const ov = overlay(`<h2>${esc(title || 'Datei')} ist fertig</h2><p class="muted small">${esc(files.map(f => f.name).join(', '))}</p>
       ${canShare ? '<button class="btn" data-k="share">Teilen: Speicherort wählen (OneDrive, Dateien, andere Apps)</button>' : ''}
       ${canPick ? '<button class="btn" data-k="pick">Speicherort auswählen …</button>' : ''}
+      ${extra && extra.text ? '<button class="btn sec" data-k="txt">Als Text teilen (E-Mail an mich selbst, Notizen …)</button>' : ''}
       <button class="btn sec" data-k="dl">Auf dem Handy speichern (Ordner „Downloads“)</button>
       <p class="warn" id="dlerr" style="display:none"></p>
       <button class="btn sec" data-k="x">Schließen</button>`, async (e, o) => {
@@ -259,15 +264,14 @@ function deliverFiles(files, title) {
       const err = t => { const b = o.querySelector('#dlerr'); if (b) { b.style.display = 'block'; b.textContent = t; } };
       if (k.dataset.k === 'x') return o.remove();
       if (k.dataset.k === 'share') {
-        // 1. Versuch: Dateien mit Titel, 2. Versuch: nur die Dateien, 3. Versuch: Datei als allgemeiner Typ
-        const tries = [{ files, title }, { files }, { files: files.map(f => new File([f], f.name, { type: 'application/octet-stream' })) }];
-        let last = null;
-        for (const t of tries) {
-          if (!can({ files: t.files })) { last = last || new Error('canShare=false'); continue; }
-          try { await navigator.share(t); done = true; toast('Fertig'); o.remove(); return; }
-          catch (x) { if (x && x.name === 'AbortError') return; last = x; console.error(x); }
-        }
-        err('Teilen hat auf diesem Gerät nicht geklappt (' + (last ? (last.name || '') + ' ' + (last.message || '') : '?') + '). Bitte „Auf dem Handy speichern“ wählen: die Datei liegt dann in „Downloads“ und kann in der Dateien-App in OneDrive verschoben werden.');
+        // Jeder Tipp = ein Versuch (ein Versuch verbraucht die Berechtigung des Tipps). Bei Fehler wird beim nächsten Tipp eine andere Variante probiert.
+        const vs = [{ files }, { files, title }, { files: files.map(f => new File([f], f.name, { type: 'application/octet-stream' })) }], t = vs[variant % 3], vn = variant % 3 + 1; variant++;
+        try { await navigator.share(t); done = true; toast('Fertig'); o.remove(); return; }
+        catch (x) { if (x && x.name === 'AbortError') { variant--; return; } console.error(x); err('Variante ' + vn + ' von 3 hat nicht geklappt (' + ((x && x.name) || '') + ': ' + ((x && x.message) || x) + '). Bitte nochmal auf „Teilen“ tippen: dann wird eine andere Variante versucht. Oder „Als Text teilen“ bzw. „Auf dem Handy speichern“ wählen.'); }
+      }
+      if (k.dataset.k === 'txt') {
+        try { const text = await extra.text; try { await navigator.share({ title, text }); done = true; toast('Fertig'); o.remove(); } catch (x) { if (x && x.name === 'AbortError') return; await navigator.clipboard.writeText(text); done = true; toast('Text kopiert: jetzt in E-Mail oder Notiz einfügen'); o.remove(); } }
+        catch (x) { err('Text teilen nicht möglich (' + ((x && x.message) || x) + ').'); }
       }
       if (k.dataset.k === 'pick') {
         try {
@@ -288,10 +292,25 @@ async function doRestore(file) {
     let d;
     if (/\.xlsx$/i.test(file.name)) { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const ws = wb.Sheets['_Daten']; if (!ws) throw 0; d = JSON.parse(XLSX.utils.sheet_to_json(ws, { header: 1 }).slice(1).map(r => r[0] || '').join('')); }
     else d = JSON.parse(await file.text());
-    if (!d || !Array.isArray(d.classes)) throw 0;
-    if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
-    localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
+    adoptDb(d);
   } catch (x) { toast('Das ist keine gültige Notenbox-Sicherung'); }
+}
+function adoptDb(d) {
+  if (!d || !Array.isArray(d.classes)) throw 0;
+  if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
+  localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); db.custom = db.custom || []; db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
+}
+// Sicherung als Text (gzip + base64): zum Teilen per E-Mail/Notizen, falls das Teilen von Dateien nicht klappt
+async function packText() {
+  const js = JSON.stringify(db);
+  try { const cs = new Blob([js]).stream().pipeThrough(new CompressionStream('gzip')); const buf = new Uint8Array(await new Response(cs).arrayBuffer()); let b = ''; for (let i = 0; i < buf.length; i += 8192) b += String.fromCharCode.apply(null, buf.subarray(i, i + 8192)); return 'NOTENBOX1:' + btoa(b); }
+  catch (e) { return 'NOTENBOX0:' + btoa(unescape(encodeURIComponent(js))); }
+}
+async function unpackText(t) {
+  const m = String(t).match(/NOTENBOX([01]):([A-Za-z0-9+\/=\s]+)/); if (!m) throw 0; const raw = atob(m[2].replace(/\s+/g, ''));
+  if (m[1] === '0') return JSON.parse(decodeURIComponent(escape(raw)));
+  const u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+  return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
 
 function addParsed(rows) {
@@ -508,21 +527,21 @@ function Cooper(c) {
       <p class="muted">Wer läuft gerade? Nur diese Schüler:innen werden angezeigt.</p>
       <div class="row"><button class="btn sec" ${A('cpAll', 1)}>Alle</button><button class="btn sec" ${A('cpAll', 0)}>Keine</button></div>
       <div class="card">${c.st.map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
-      <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Start: 12 Minuten (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
-      <p class="muted small">Töne bei 6 Minuten und 1 Minute Rest, zum Schluss eine Tröte. Ton am Handy einschalten, Bildschirm bleibt an.</p></main>`;
+      <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Weiter (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
+      <p class="muted small">Danach startest du den 12-Minuten-Timer mit einem eigenen Start-Knopf. Töne bei 6 Minuten und 1 Minute Rest, zum Schluss eine Tröte. Ton am Handy einschalten, Bildschirm bleibt an.</p></main>`;
   }
   setTimeout(cpEnsure, 0);
-  const run = cp.phase === 'run', names = id => esc(stud(c, id).n);
-  const rows = cp.order.map(id => run
+  const run = cp.phase === 'run', ready = cp.phase === 'ready', names = id => esc(stud(c, id).n);
+  const rows = cp.order.map(id => ready ? `<div class="cprow"><div class="cpb" style="opacity:.65"><span>${names(id)}</span><b>0</b></div></div>` : run
     ? `<div class="cprow"><button class="cpb" ${A('cpLap', id)}><span>${names(id)}</span><b>${cp.laps[id] || 0}</b></button><button class="cpm" ${A('cpUndo', id)} aria-label="Runde zurück">−</button></div>`
     : `<div class="cpd"><div class="cpn"><span>${names(id)}</span><b>${cp.laps[id] || 0}${cp.q[id] ? ' ' + ({ 0.25: '¼', 0.5: '½', 0.75: '¾' })[cp.q[id]] : ''} Runden · ${Math.round(cpMeters(cp, id))} m</b></div>
       <div class="cpq">${[0.25, 0.5, 0.75].map(q => `<button class="rt ${cp.q[id] === q ? 'on' : ''}" ${A('cpQ', { s: id, q })}>${({ 0.25: '¼', 0.5: '½', 0.75: '¾' })[q]}</button>`).join('')}<button class="cpm" ${A('cpUndo', id)}>−1</button><button class="cpm" ${A('cpPlus', id)}>+1</button></div></div>`).join('');
   return `${topBar('Cooper-Test zählen', c.name, back)}<main>
-    <div class="cpT ${run ? '' : 'end'}" id="cpT">${cpFmt(run ? cpLeft() : 0)}</div>
-    <p class="muted small" style="text-align:center">${run ? 'Tipp auf den Namen = eine Runde mehr. Der/die Läufer:in rutscht nach unten.' : 'Zeit ist aus. Noch Viertel-Runden ergänzen, dann übernehmen.'}</p>
+    <div class="cpT ${run || ready ? '' : 'end'}" id="cpT">${cpFmt(ready ? 720 : run ? cpLeft() : 0)}</div>
+    <p class="muted small" style="text-align:center">${ready ? 'Alle bereit? Mit „Start“ beginnt der 12-Minuten-Timer.' : run ? 'Tipp auf den Namen = eine Runde mehr. Der/die Läufer:in rutscht nach unten.' : 'Zeit ist aus. Noch Viertel-Runden ergänzen, dann übernehmen.'}</p>
     <div class="card">${rows}</div>
-    ${run ? `<button class="btn sec" ${A('cpEnd')}>Vorzeitig beenden</button>` : `<button class="btn" ${A('cpFin')}>Fertig: Werte den Schüler:innen zuordnen</button>`}
-    <button class="btn danger" ${A('cpCancel')}>Abbrechen (nichts speichern)</button></main>`;
+    ${ready ? `<button class="btn" ${A('cpGo')}>▶ Start (12:00)</button><button class="btn sec" ${A('cpBack')}>Zurück zur Auswahl</button>` : run ? `<button class="btn sec" ${A('cpEnd')}>Vorzeitig beenden</button>` : `<button class="btn" ${A('cpFin')}>Fertig: Werte den Schüler:innen zuordnen</button>`}
+    ${ready ? '' : `<button class="btn danger" ${A('cpCancel')}>Abbrechen (nichts speichern)</button>`}</main>`;
 }
 Object.assign(actions, {
   cpOpen: () => { nav(`c/${curClass().id}/cooper`); },
@@ -530,8 +549,12 @@ Object.assign(actions, {
   cpAll: v => { const c = curClass(); const d = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v ? c.st.map(s => s.id) : []; render(); },
   cpStart: () => {
     const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
-    const d = ui.cpDraft; if (!d || !d.sel.length) return; cpCtx(); cpTone(880, 0, 0.15, 'sine', 0.4);
-    ui.cp = { cid: c.id, sm: sem() || 1, phase: 'run', end: Date.now() + 720000, order: c.st.filter(s => d.sel.includes(s.id)).map(s => s.id), laps: {}, q: {}, f6: 0, f1: 0, f0: 0 }; ui.cpDraft = null; cpSave();
+    const d = ui.cpDraft; if (!d || !d.sel.length) return;
+    ui.cp = { cid: c.id, sm: sem() || 1, phase: 'ready', end: 0, order: c.st.filter(s => d.sel.includes(s.id)).map(s => s.id), laps: {}, q: {}, f6: 0, f1: 0, f0: 0 }; ui.cpDraft = null; cpSave(); render();
+  },
+  cpBack: () => { const cp = ui.cp; ui.cpDraft = { cid: cp.cid, phase: 'pick', sel: cp.order.slice() }; ui.cp = null; cpSave(); render(); },
+  cpGo: () => {
+    const cp = ui.cp; if (!cp || cp.phase !== 'ready') return; cpCtx(); cpTone(880, 0, 0.15, 'sine', 0.4); cp.phase = 'run'; cp.end = Date.now() + 720000; cpSave();
     try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { cpWake = w; }).catch(() => { }); } catch (e) { }
     render();
   },
@@ -550,3 +573,129 @@ Object.assign(actions, {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.cp && ui.cp.phase === 'run') { try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { cpWake = w; }).catch(() => { }); } catch (e) { } cpTick(); } });
 setTimeout(cpEnsure, 500);
+
+
+/* ---------- Video-Verzögerung: Kamera läuft, das Bild erscheint mit einigen Sekunden Verzögerung. Nichts wird gespeichert. ---------- */
+function openDelay() {
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return toast('Kamera ist auf diesem Gerät nicht verfügbar');
+  let delay = +(localStorage.getItem('notenbox.dly') || 10), facing = 'environment', stream = null, buf = [], stop = false, shown = null, decoding = false, wake = null, t0 = 0;
+  const QS = { 1: [480, 10, 0.5], 2: [640, 15, 0.6], 3: [960, 20, 0.75], 4: [1280, 24, 0.85] }; let qi = +(localStorage.getItem('notenbox.dlq') || 2); if (!QS[qi]) qi = 2;
+  const ov = document.createElement('div'); ov.className = 'dly';
+  ov.innerHTML = `<canvas id="dlc"></canvas><div class="dst" id="dst"></div>
+    <div class="dbar"><div class="dchips">${[5, 10, 15, 20, 30].map(n => `<button data-d="${n}">${n} s</button>`).join('')}</div><div class="dchips">${['Niedrig', 'Mittel', 'Hoch', 'Max'].map((l, i) => `<button data-q="${i + 1}">${l}</button>`).join('')}</div><button data-x="flip">⟲ Kamera</button><button data-x="close">✕ Schließen</button></div>`;
+  document.body.appendChild(ov);
+  const cv = ov.querySelector('#dlc'), cx = cv.getContext('2d'), st = ov.querySelector('#dst');
+  const mark = () => { ov.querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', +b.dataset.d === delay)); ov.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', +b.dataset.q === qi)); };
+  const vid = document.createElement('video'); vid.muted = true; vid.playsInline = true; vid.setAttribute('playsinline', '');
+  const off = document.createElement('canvas'), ox = off.getContext('2d');
+  async function start() {
+    try { if (stream) stream.getTracks().forEach(t => t.stop()); stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+    catch (e) { st.textContent = 'Kamera nicht erlaubt oder nicht verfügbar (' + ((e && e.name) || e) + ').'; return; }
+    vid.srcObject = stream; await vid.play().catch(() => { }); buf = []; shown = null; t0 = performance.now();
+    try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => { }); } catch (e) { }
+  }
+  let last = 0, enc = false;
+  function loop(now) {
+    if (stop) return; requestAnimationFrame(loop);
+    // aufnehmen (nur im Speicher, als kleine JPEG-Bilder)
+    const [W, FPS, JQ] = QS[qi];
+    if (vid.videoWidth && now - last >= 1000 / FPS && !enc) {
+      last = now; off.width = W; off.height = Math.round(W * vid.videoHeight / vid.videoWidth); ox.drawImage(vid, 0, 0, off.width, off.height); enc = true; const t = now;
+      off.toBlob(b => { enc = false; if (b && !stop) buf.push({ t, b }); }, 'image/jpeg', JQ);
+    }
+    // anzeigen: jüngstes Bild, das mindestens `delay` Sekunden alt ist
+    const target = now - delay * 1000; let f = null;
+    while (buf.length > 1 && buf[1].t <= target) buf.shift();
+    if (buf.length && buf[0].t <= target) f = buf[0];
+    if (f && f !== shown && !decoding) { decoding = true; shown = f; createImageBitmap(f.b).then(im => { if (cv.width !== im.width) { cv.width = im.width; cv.height = im.height; } cx.drawImage(im, 0, 0); im.close && im.close(); decoding = false; }).catch(() => { decoding = false; }); }
+    const wait = Math.max(0, Math.ceil((t0 + delay * 1000 - now) / 1000));
+    st.textContent = !stream ? '' : f ? `Verzögerung: ${delay} s` : `Bild erscheint in ${wait} s …`;
+  }
+  const close = () => { stop = true; buf = []; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) { } try { wake && wake.release(); } catch (e) { } ov.remove(); };
+  ov.addEventListener('click', e => {
+    const d = e.target.closest('[data-d]'), x = e.target.closest('[data-x]'), q = e.target.closest('[data-q]');
+    if (q) { qi = +q.dataset.q; try { localStorage.setItem('notenbox.dlq', qi); } catch (e) { } mark(); }
+    if (d) { delay = +d.dataset.d; try { localStorage.setItem('notenbox.dly', delay); } catch (e) { } t0 = performance.now(); mark(); }
+    if (x && x.dataset.x === 'close') close();
+    if (x && x.dataset.x === 'flip') { facing = facing === 'environment' ? 'user' : 'environment'; start(); }
+  });
+  mark(); start(); requestAnimationFrame(loop);
+}
+
+
+/* ---------- Tools: Zufallsschüler, Teamplaner ---------- */
+const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const offOf = c => (ui.off = ui.off || {})[c.id] || ((ui.off[c.id]) = []);
+const presChips = c => `<p class="muted small">Wer ist dabei? (Antippen = nicht dabei)</p><div class="chips wrap">${c.st.map(s => `<button class="chip ${offOf(c).includes(s.id) ? '' : 'on'}" ${A('toolPres', s.id)}>${esc(s.n)}</button>`).join('')}</div>`;
+const TCOL = [['#d8ecff', '#2f7bd8'], ['#ffe3cf', '#d9701b'], ['#dff3dc', '#3f9a47'], ['#f3dcf7', '#a24cb5'], ['#fff3c4', '#c9a000'], ['#ffd9dd', '#d04555'], ['#d6f3f0', '#1f9a8c'], ['#e5e5ee', '#6b6b86']];
+function Rand(c) {
+  const r = ui.rnd = ui.rnd || { done: {}, norep: false, sex: 'A' };
+  const done = r.done[c.id] || [];
+  return `${topBar('Zufallsschüler', c.name, `c/${c.id}`)}<main style="align-items:center">
+    <div class="rwin" id="rwin"><div class="rname" id="rname">?</div></div>
+    <button class="rbtn" id="rgo" ${A('rndGo')}>START</button>
+    <label class="row chk"><input type="checkbox" id="rnorep" ${r.norep ? 'checked' : ''} data-a="rndNorep"> Niemanden doppelt aufrufen${done.length ? ` (${done.length} schon dran)` : ''}</label>
+    ${done.length ? `<button class="btn sec" ${A('rndReset')}>Liste der bereits Aufgerufenen zurücksetzen</button>` : ''}
+    ${c.st.some(s => s.s === 'M') && c.st.some(s => s.s === 'W') ? chips([['A', 'Alle'], ['M', 'Burschen'], ['W', 'Mädchen']], r.sex, 'rndSex') : ''}
+    ${presChips(c)}</main>`;
+}
+function teamStrength(c, s, base) {
+  const sm = sem() || 0, v = [];
+  if ((base === 'sport' || base === 'both') && has(c, 'sport')) { const a = sportAll(c, sm, s); v.push(a.T != null ? a.T : a.L); }
+  if ((base === 'geo' || base === 'both') && has(c, 'geo')) { const a = geoAll(c, sm, s); v.push(a.T != null ? a.T : a.L); }
+  return mean(v);
+}
+function makeTeams(c, n, mode, base) {
+  const pool = c.st.filter(s => !offOf(c).includes(s.id)); n = Math.max(1, Math.min(n, pool.length || 1));
+  const raw = pool.map(s => ({ s, g: teamStrength(c, s, base) })), known = raw.filter(x => x.g != null).map(x => x.g), avg = known.length ? mean(known) : 3;
+  const P = shuf(raw).map(x => Object.assign(x, { v: x.g != null ? x.g : avg, none: x.g == null }));
+  const teams = Array.from({ length: n }, () => []);
+  if (mode === 'rand') P.forEach((x, i) => teams[i % n].push(x));
+  else if (mode === 'fair') {
+    const cap = Math.ceil(P.length / n), sum = Array(n).fill(0); P.sort((a, b) => a.v - b.v);
+    P.forEach(x => { let best = -1; teams.forEach((t, i) => { if (t.length >= cap) return; if (best < 0 || sum[i] + 0 < sum[best] - 1e-9 || (Math.abs(sum[i] - sum[best]) < 1e-9 && teams[i].length < teams[best].length) || (Math.abs(sum[i] - sum[best]) < 1e-9 && teams[i].length === teams[best].length && Math.random() < 0.5)) best = i; }); teams[best].push(x); sum[best] += 6 - x.v; });
+  } else { P.sort((a, b) => a.v - b.v); const base0 = Math.floor(P.length / n), extra = P.length % n; let k = 0; teams.forEach((t, i) => { const m = base0 + (i < extra ? 1 : 0); for (let j = 0; j < m; j++) t.push(P[k++]); }); }
+  return teams;
+}
+function Team(c) {
+  const t = ui.tp = ui.tp || { n: 2, mode: 'rand', base: 'sport', res: null };
+  const sb = subjs(c); t.base = sb.includes(ui.cm) ? ui.cm : sb[0];
+  const modeNames = { rand: 'Zufällig', fair: 'Fair (gleich stark)', lg: 'Leistungsgruppen' };
+  const res = t.res && t.res.cid === c.id ? t.res : null;
+  const out = res ? res.teams.map((tm, i) => { const [bg, bd] = TCOL[i % TCOL.length], avg = mean(tm.filter(x => !x.none).map(x => x.g)); const label = res.mode === 'lg' ? `Gruppe ${i + 1}${i === 0 ? ' (stärkste)' : i === res.teams.length - 1 && res.teams.length > 1 ? ' (schwächste)' : ''}` : `Team ${i + 1}`;
+    return `<div class="tcard" style="background:${bg};border-color:${bd}"><div class="thead" style="background:${bd}"><b>${label}</b><span>${tm.length} ${tm.length === 1 ? 'Person' : 'Personen'}</span></div>${tm.slice().sort((a, b) => a.s.n.localeCompare(b.s.n, 'de')).map(x => `<div class="tm">${esc(x.s.n)}${x.s.s === 'W' ? ' <small>W</small>' : ''}</div>`).join('') || '<div class="tm muted">–</div>'}</div>`; }).join('') : '';
+  return `${topBar('Teamplaner', c.name, `c/${c.id}`)}<main>
+    <div class="card"><div class="row" style="align-items:center;justify-content:space-between"><b>Anzahl Teams</b><span class="stp"><button class="cpm" ${A('tpN', -1)}>−</button><b style="min-width:30px;text-align:center;font-size:22px">${t.n}</b><button class="cpm" ${A('tpN', 1)}>+</button></span></div></div>
+    ${chips(Object.entries(modeNames), t.mode, 'tpMode')}
+    ${t.mode !== 'rand' ? `<p class="muted small">${t.mode === 'fair' ? 'Verteilt so, dass die Teams insgesamt etwa gleich stark sind.' : 'Beste zusammen, dann die mittleren, dann die schwächeren.'} Grundlage: Gesamtnote in ${t.base === 'geo' ? 'GEO' : 'Sport'}${sem() ? ' im ' + sem() + '. Semester' : ' im Jahr'}; wer noch keine Note hat, zählt als Durchschnitt.</p>` : ''}
+    <button class="btn" ${A('tpMake')}>${res ? '🔀 Neu bilden' : 'Teams bilden'}</button>
+    ${out ? `<div class="tgrid">${out}</div><button class="btn" ${A('tpMake')}>🔀 Neu bilden</button><button class="btn sec" ${A('tpCopy')}>Teams als Text kopieren</button>` : ''}
+    ${presChips(c)}</main>`;
+}
+Object.assign(actions, {
+  toolPres: id => { const c = curClass(), o = offOf(c); const i = o.indexOf(id); if (i < 0) o.push(id); else o.splice(i, 1); render(); },
+  rndNorep: () => { ui.rnd.norep = !ui.rnd.norep; },
+  rndSex: ({ v }) => { ui.rnd.sex = v; render(); },
+  rndReset: () => { const c = curClass(); ui.rnd.done[c.id] = []; render(); },
+  rndGo: () => {
+    const c = curClass(), r = ui.rnd; if (r.spin) return;
+    let pool = c.st.filter(s => !offOf(c).includes(s.id) && (r.sex === 'A' || s.s === r.sex)); if (!pool.length) return toast('Niemand zur Auswahl');
+    const done = r.done[c.id] = r.done[c.id] || [];
+    if (r.norep) { let p2 = pool.filter(s => !done.includes(s.id)); if (!p2.length) { r.done[c.id] = []; toast('Alle waren schon dran: Liste neu gestartet'); p2 = pool; } pool = p2; }
+    const pick = pool[Math.floor(Math.random() * pool.length)], names = c.st.filter(s => !offOf(c).includes(s.id)), nm = document.getElementById('rname'), win = document.getElementById('rwin'), btn = document.getElementById('rgo');
+    r.spin = true; cpCtx(); win.classList.remove('won'); btn.disabled = true; btn.textContent = '…';
+    const steps = 32 + Math.floor(Math.random() * 6); let i = 0, prev = '';
+    (function step() {
+      i++; const last = i >= steps; let s = last ? pick : names[Math.floor(Math.random() * names.length)]; if (!last && s.n === prev && names.length > 1) s = names[(names.indexOf(s) + 1) % names.length];
+      prev = s.n; if (!document.getElementById('rname')) { r.spin = false; return; } nm.textContent = s.n;
+      cpTone(500 + (i % 6) * 60, 0, 0.05, 'square', 0.18); try { navigator.vibrate && navigator.vibrate(8); } catch (e) { }
+      if (last) { [523, 659, 784, 1047].forEach((f, k) => cpTone(f, 0.05 + k * 0.13, 0.3, 'triangle', 0.4)); win.classList.add('won'); btn.disabled = false; btn.textContent = 'NOCHMAL'; r.spin = false; (r.done[c.id] = r.done[c.id] || []).push(pick.id); try { navigator.vibrate && navigator.vibrate([80, 60, 160]); } catch (e) { } return; }
+      setTimeout(step, 45 + Math.pow(i / steps, 3) * 520);
+    })();
+  },
+  tpN: d => { const t = ui.tp; t.n = Math.max(2, Math.min(10, t.n + d)); render(); },
+  tpMode: ({ v }) => { ui.tp.mode = v; render(); },
+  tpBase: ({ v }) => { ui.tp.base = v; render(); },
+  tpMake: () => { const c = curClass(), t = ui.tp; t.res = { cid: c.id, mode: t.mode, teams: makeTeams(c, t.n, t.mode, t.base) }; render(); },
+  tpCopy: async () => { const r = ui.tp.res; const txt = r.teams.map((tm, i) => (r.mode === 'lg' ? 'Gruppe ' : 'Team ') + (i + 1) + ': ' + tm.map(x => x.s.n).join(', ')).join('\n'); try { await navigator.clipboard.writeText(txt); toast('Kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } }
+});

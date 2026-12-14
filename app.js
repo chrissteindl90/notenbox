@@ -33,7 +33,7 @@ const isPast = c => syStart(c.year || curSY()) < syStart(curSY());
 const isLocked = c => !!c && isPast(c) && !c.unlocked;
 function syList() { const s = new Set(db.classes.map(c => c.year || curSY())); s.add(curSY()); s.add(selSY()); return [...s].sort().reverse(); }
 function syOpts(cur) { const y0 = syStart(curSY()), s = new Set(); if (cur) s.add(cur); for (let y = y0 - 4; y <= y0 + 1; y++) s.add(y + '/' + String(y + 1).slice(2)); return [...s].sort().reverse(); }
-const IC = { check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
+const IC = { check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
 const icon = (n, s) => `<svg width="${s || 30}" height="${s || 30}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
 const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
@@ -277,6 +277,8 @@ function render() {
       else if (r === 'sport') h = Sport(c);
       else if (r === 'tur') h = Tur(c, p[3]);
       else if (r === 'cooper') h = Cooper(c);
+      else if (r === 'rand') h = Rand(c);
+      else if (r === 'team') h = Team(c);
       else if (r === 'sw') h = Swim(c, p[3]);
       else if (r === 'bmi') h = Bmi(c);
       else if (r === 'attstat') { ui.att.tab = 'out'; h = Att(c); }
@@ -341,6 +343,9 @@ function ClassMenu(c) {
     </div></section>
     <section class="cl2 cl-o"><h4>Werte</h4><div class="gc">
       ${cm === 'sport' ? go('Sport-Werte', 'sliders', `c/${c.id}/werte`, 't-o') + B('Test erstellen', 'plus', 'addCustom', ui.sport.cat, 't-o') : go('Gewichtung &amp; Skala', 'sliders', 'set', 't-o') + B('Test erstellen', 'plus', 'newExam', c.id, 't-o')}
+    </div></section>
+    <section class="cl2 cl-p"><h4>Tools</h4><div class="gc">
+      ${B('Videodelay', 'cam', 'delayCam', undefined, 't-p')}${B('Teamplaner', 'team', 'nav', `c/${c.id}/team`, 't-p')}${B('Zufalls&shy;schüler', 'dice', 'nav', `c/${c.id}/rand`, 't-p')}
     </div></section>
   </main>`;
 }
@@ -646,5 +651,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 5.5</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 5.10</p></main>`;
 }
