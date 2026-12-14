@@ -82,7 +82,8 @@ const actions = {
       const ws = wb.addWorksheet('_Daten', { state: 'hidden' }); const js = JSON.stringify(db); ws.addRow(['Notenbox-Sicherung. Diese Tabelle nicht ändern (wird beim Einspielen gelesen).']); for (let k = 0; k < js.length; k += 30000) ws.addRow([js.slice(k, k + 30000)]);
       files = [new File([await wb.xlsx.writeBuffer()], `Notenbox_Sicherung_${d}.xlsx`, { type: XL })];
     } catch (e) { console.error(e); toast('Excel-Baustein nicht verfügbar: es wird die reine Datendatei gesichert'); files = [new File([JSON.stringify(db)], `Notenbox_Sicherung_${d}.json`, { type: 'application/json' })]; }
-    if (await deliverFiles(files, 'Notenbox Sicherung', { text: packText() })) { db.lastBackup = d; save(); render(); }
+    const txt = await packText(); const tf = new File([txt], `Notenbox_Sicherung_${d}.txt`, { type: 'text/plain' });
+    if (await deliverFiles(files, 'Notenbox Sicherung', { text: txt, shareFiles: [tf] })) { db.lastBackup = d; save(); render(); }
   },
   exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
@@ -201,7 +202,7 @@ const actions = {
   backup: () => actions.backupAll(),
   delayCam: () => openDelay(),
   restore: () => openRestore(),
-  restoreFile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
+  restoreFile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.txt,.json,text/plain,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
   restoreText: () => openFormSheet('<h2>Sicherung aus Text</h2><p class="muted small">Den Sicherungstext (beginnt mit NOTENBOX1:) hier einfügen.</p><textarea name="t" rows="8" placeholder="NOTENBOX1:…"></textarea>', v => { unpackText(v('t')).then(adoptDb).catch(() => toast('Das ist kein gültiger Sicherungstext')); }),
   wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?') && confirm('Wirklich? Mache vorher eine Sicherung.')) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
   exportXlsx: id => exportXlsx(cls(id))
@@ -254,10 +255,10 @@ function deliverFiles(files, title, extra) {
     const can = o => { try { return !!(navigator.canShare && navigator.canShare(o)); } catch (e) { return false; } };
     const canShare = !!navigator.share; const canPick = typeof window.showSaveFilePicker === 'function';
     const ov = overlay(`<h2>${esc(title || 'Datei')} ist fertig</h2><p class="muted small">${esc(files.map(f => f.name).join(', '))}</p>
-      ${canShare ? '<button class="btn" data-k="share">Teilen: Speicherort wählen (OneDrive, Dateien, andere Apps)</button>' : ''}
+      ${canShare ? `<button class="btn" data-k="share">${extra && extra.shareFiles ? 'Teilen: Sicherung (.txt) in OneDrive oder andere App speichern' : 'Teilen: Speicherort wählen (OneDrive, Dateien, andere Apps)'}</button>` : ''}
       ${canPick ? '<button class="btn" data-k="pick">Speicherort auswählen …</button>' : ''}
       ${extra && extra.text ? '<button class="btn sec" data-k="txt">Als Text teilen (E-Mail an mich selbst, Notizen …)</button>' : ''}
-      <button class="btn sec" data-k="dl">Auf dem Handy speichern (Ordner „Downloads“)</button>
+      <button class="btn sec" data-k="dl">Excel-Datei auf dem Handy speichern (Ordner „Downloads“)</button>${extra && extra.shareFiles ? '<p class="muted small">Android erlaubt das Teilen von Excel-Dateien nicht. Die .txt-Sicherung enthält dieselben Daten und lässt sich in der App wieder einspielen. Die Excel-Datei ist zum Ansehen gedacht.</p>' : ''}
       <p class="warn" id="dlerr" style="display:none"></p>
       <button class="btn sec" data-k="x">Schließen</button>`, async (e, o) => {
       const k = e.target.closest('[data-k]'); if (!k) return;
@@ -265,7 +266,7 @@ function deliverFiles(files, title, extra) {
       if (k.dataset.k === 'x') return o.remove();
       if (k.dataset.k === 'share') {
         // Jeder Tipp = ein Versuch (ein Versuch verbraucht die Berechtigung des Tipps). Bei Fehler wird beim nächsten Tipp eine andere Variante probiert.
-        const vs = [{ files }, { files, title }, { files: files.map(f => new File([f], f.name, { type: 'application/octet-stream' })) }], t = vs[variant % 3], vn = variant % 3 + 1; variant++;
+        const sf = (extra && extra.shareFiles) || files, vs = [{ files: sf }, { files: sf, title }, { files: sf.map(f => new File([f], f.name, { type: 'application/octet-stream' })) }], t = vs[variant % 3], vn = variant % 3 + 1; variant++;
         try { await navigator.share(t); done = true; toast('Fertig'); o.remove(); return; }
         catch (x) { if (x && x.name === 'AbortError') { variant--; return; } console.error(x); err('Variante ' + vn + ' von 3 hat nicht geklappt (' + ((x && x.name) || '') + ': ' + ((x && x.message) || x) + '). Bitte nochmal auf „Teilen“ tippen: dann wird eine andere Variante versucht. Oder „Als Text teilen“ bzw. „Auf dem Handy speichern“ wählen.'); }
       }
@@ -291,6 +292,7 @@ async function doRestore(file) {
   try {
     let d;
     if (/\.xlsx$/i.test(file.name)) { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const ws = wb.Sheets['_Daten']; if (!ws) throw 0; d = JSON.parse(XLSX.utils.sheet_to_json(ws, { header: 1 }).slice(1).map(r => r[0] || '').join('')); }
+    else if (/\.txt$/i.test(file.name)) d = await unpackText(await file.text());
     else d = JSON.parse(await file.text());
     adoptDb(d);
   } catch (x) { toast('Das ist keine gültige Notenbox-Sicherung'); }
