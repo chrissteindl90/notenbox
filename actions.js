@@ -12,7 +12,7 @@ const val = id => (document.getElementById(id) || {}).value;
 
 function examForm(c, e) {
   const dg = db.cfg.geo, pct = dg.cuts.map(x => x / dg.max);
-  const types = GEO_TYPES.map(t => `<option value="${t.id}" ${e && e.type === t.id ? 'selected' : ''}>${t.n}</option>`).join('');
+  const types = typesFor(gkey()).concat(e && !typesFor(gkey()).some(t => t.id === e.type) ? [typeOf(e.type)] : []).map(t => `<option value="${t.id}" ${e && e.type === t.id ? 'selected' : ''}>${t.n}</option>`).join('');
   const modes = [['pts', 'Punkte + Skala'], ['grade', 'Note 1–5'], ['r4', '++ / + / − / −− (4-stufig)'], ['r5', '++ / + / ○ / − / −− (5-stufig)'], ['check', 'erledigt / nicht erledigt']];
   const cur = e || { type: 'test', title: '', date: todayStr(), sem: sem() || 1, mode: 'pts', max: dg.max, cuts: dg.cuts.slice() };
   openFormSheet(`<h2>${e ? 'Leistung bearbeiten' : 'Neue Leistung'}</h2>
@@ -31,7 +31,7 @@ function examForm(c, e) {
     if (!o.title) o.title = typeOf(o.type).n;
     if (o.mode === 'pts' && (!(o.cuts[0] > o.cuts[1] && o.cuts[1] > o.cuts[2] && o.cuts[2] > o.cuts[3]) || !(o.max >= o.cuts[0]))) { toast('Skala prüfen: Grenzen müssen absteigen, Punkte gesamt ≥ Note-1-Grenze'); return false; }
     if (e) Object.assign(e, o); else { o.id = uid(); o.r = {}; G(c).ex.push(o); }
-    save(); if (e) render(); else nav(`c/${c.id}/geo/${o.id}`);
+    save(); if (e) render(); else nav(`c/${c.id}/${gkey()}/${o.id}`);
   },
   ov => {
     const f = n => ov.querySelector('[name=' + n + ']');
@@ -61,7 +61,7 @@ const actions = {
       <p class="muted small">In dieser Zeit steht die Person bei der Anwesenheit automatisch auf diesem Status (einzeln änderbar). In der Auswertung zählt es nur für gespeicherte Stunden.</p>`,
     v => { const f = v('f'), t = v('t'); if (!f || !t || t < f) { toast('Zeitraum prüfen'); return false; } (c.rng = c.rng || []).push({ id: uid(), sid: sid || v('sid'), subj, from: f, to: t, st: v('st') }); save(); render(); });
   },
-  delRange: id => { const c = curClass(); c.rng = (c.rng || []).filter(r => r.id !== id); save(); render(); },
+  delRange: id => { const c = curClass(); undoable('Eintrag gelöscht', () => { c.rng = (c.rng || []).filter(r => r.id !== id); save(); render(); }); },
   menu: () => {
     const c = curClass(), it = [];
     if (c) { it.push(['Klasse bearbeiten', 'nav', `c/${c.id}/edit`], ['Excel dieser Klasse (alle Noten)', 'exportXlsx', c.id]); if (isPast(c)) it.push([c.unlocked ? 'Wieder sperren (nur Ansicht)' : 'Zur Bearbeitung freigeben', 'unlock', c.id]); }
@@ -107,7 +107,7 @@ const actions = {
   swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
   newExam: id => examForm(cls(id), null),
   editExam: ({ c, e }) => examForm(cls(c), G(cls(c)).ex.find(x => x.id === e)),
-  delExam: ({ c, e }) => { if (confirm('Diese Leistung mit allen Ergebnissen löschen?')) { const cc = cls(c); G(cc).ex = G(cc).ex.filter(x => x.id !== e); save(); nav(`c/${c}/geo`); } },
+  delExam: ({ c, e }) => { const cc = cls(c), k = gkey(); undoable('Leistung gelöscht', () => { G(cc, k).ex = G(cc, k).ex.filter(x => x.id !== e); save(); nav(`c/${c}/${k}`); }); },
   examPts: ({ e, s }) => {
     const c = curClass(), ex = G(c).ex.find(x => x.id === e), st = stud(c, s);
     openKeypad({
@@ -118,8 +118,8 @@ const actions = {
   },
   examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) { delete ex.r[s]; unstamp(c, ex.sem, s, 'ex_' + e); } else { ex.r[s] = v; stamp(c, ex.sem, s, 'ex_' + e); } save(); render(); },
   maEnter: ({ s, subj }) => {
-    const c = curClass(), sm = sem() || 1, st = stud(c, s); const m = subj === 'geo' ? G(c).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
-    openKeypad({ title: st.n, sub: `Mitarbeit ${subj === 'geo' ? 'GEO' : 'Sport'} · ${sm}. Semester`, multi: false, vals: m[sm][s] != null && m[sm][s] !== '' ? [String(m[sm][s]).replace('.', ',')] : [],
+    const c = curClass(), sm = sem() || 1, st = stud(c, s); const m = isG(subj) ? G(c, subj).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
+    openKeypad({ title: st.n, sub: `Mitarbeit ${SN[subj]} · ${sm}. Semester`, multi: false, vals: m[sm][s] != null && m[sm][s] !== '' ? [String(m[sm][s]).replace('.', ',')] : [],
       preview: vals => { const n = vals.length ? num(vals[0]) : null; return n == null ? '' : (n < 1 || n > 5 ? '<span class="warn">Note zwischen 1 und 5</span>' : `Mitarbeit <b>${fmt(n)}</b>`); },
       onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null) { delete m[sm][s]; unstamp(c, sm, s, 'ma_' + subj); } else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
   },
@@ -177,17 +177,25 @@ const actions = {
     const id = f.id || db.classes[db.classes.length - 1].id; db.ui.sy = f.year; ui.form = null; save(); nav('c/' + id);
   },
   saveClassSet: id => {
-    const c = cls(id); if (document.getElementById('ov').checked) c.split = { geo: [+val('gl'), +val('gm')], sport: [+val('sl'), +val('sm')] }; else delete c.split;
+    const c = cls(id); if (document.getElementById('ov').checked) { c.split = { sport: [+val('sl'), +val('sm')] }; GK.forEach(k => { if (document.getElementById('gl_' + k)) c.split[k] = [+val('gl_' + k), +val('gm_' + k)]; }); } else delete c.split;
     save(); toast('Gespeichert'); nav('c/' + id);
   },
   archive: id => { const c = cls(id); c.arch = !c.arch; save(); nav(''); },
   newYear: id => {
     const c = cls(id); if (!confirm(`Neue Klasse mit der Schülerliste von ${c.name} anlegen? Die bisherige Klasse wird archiviert und bleibt mit allen Noten erhalten.`)) return;
     const m = (c.year || '').match(/(\d{4})\/(\d{2})/); const y = m ? `${+m[1] + 1}/${String(+m[2] + 1).padStart(2, '0')}` : '';
-    db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: y, subj: subjs(c).slice(), st: c.st.map(s => ({ ...s })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
+    db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: y, subj: subjs(c).slice(), st: c.st.map(s => ({ id: uid(), n: s.n, s: s.s, b: s.b })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
     c.arch = true; db.ui.sy = y || db.ui.sy; save(); nav('');
   },
-  delClass: id => { const c = cls(id); if (confirm(`Klasse ${c.name} wirklich löschen? Das kann nicht rückgängig gemacht werden.`) && confirm('Wirklich sicher? Alle Noten dieser Klasse gehen verloren.')) { db.classes = db.classes.filter(x => x.id !== id); save(); nav(''); } },
+  carryOver: () => {
+    const sy = selSY(), l = carryList(sy); if (!l.length) return;
+    if (!confirm(`Aus dem Vorjahr übernehmen: ${l.map(c => c.name).join(', ')}?\nNur Schülerdaten (Name, M/W, Geburtstag) und Fächer werden übernommen – keine Noten, Werte oder Anwesenheiten. Die Jahrgangsstufe wird um 1 erhöht.`)) return;
+    undoable(l.length + ' Klasse(n) übernommen', () => {
+      l.forEach(c => db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: sy, kv: !!c.kv, subj: subjs(c).slice(), st: c.st.map(s => ({ id: uid(), n: s.n, s: s.s, b: s.b })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } }, from: c.id }));
+      save(); render();
+    });
+  },
+  delClass: id => { const c = cls(id); if (confirm(`Klasse ${c.name} wirklich löschen? Alle Noten dieser Klasse gehen verloren.`)) undoable('Klasse gelöscht', () => { db.classes = db.classes.filter(x => x.id !== id); save(); nav(''); }); },
 
   /* Einstellungen */
   saveSettings: () => {
@@ -195,8 +203,8 @@ const actions = {
     document.querySelectorAll('[data-w]').forEach(i => { g.w[i.dataset.w] = Math.max(0, +i.value || 0); });
     g.plus = Math.max(0, +val('plus') || 0); g.max = +val('dmax') || 21; g.cuts = [0, 1, 2, 3].map(i => +val('dc' + i)); g.split = [+val('gl'), +val('gm')];
     if (!(g.cuts[0] > g.cuts[1] && g.cuts[1] > g.cuts[2] && g.cuts[2] > g.cuts[3])) return toast('Standardskala: Grenzen müssen absteigen');
-    let n = 0, tot = 0; db.classes.forEach(c => c.st.forEach(s => { const a = geoCalc(c, 0, s, old).L, b = geoCalc(c, 0, s, g).L; if (a != null) { tot++; if (Math.abs(a - b) > 0.049) n++; } }));
-    if (!confirm(`Mit den neuen Einstellungen ändern sich ${n} von ${tot} GEO-Leistungsnoten (alle Klassen). Übernehmen?`)) return;
+    let n = 0, tot = 0; db.classes.forEach(c => GK.filter(k => has(c, k)).forEach(k => c.st.forEach(s => { const a = geoCalc(c, 0, s, old, k).L, b = geoCalc(c, 0, s, g, k).L; if (a != null) { tot++; if (Math.abs(a - b) > 0.049) n++; } })));
+    if (!confirm(`Mit den neuen Einstellungen ändern sich ${n} von ${tot} Leistungsnoten (GEO/GPB/IT) (alle Klassen). Übernehmen?`)) return;
     db.cfg.geo = g; db.cfg.sport.split = [+val('sl'), +val('sm')]; db.cfg.sem2 = { d: +val('s2d') || 1, m: +val('s2m') || 2 }; db.cfg.bkDays = +val('bkd') || 7; save(); toast('Gespeichert'); nav('');
   },
   backup: () => actions.backupAll(),
@@ -220,6 +228,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'snote') { const c = curClass(), s = c && stud(c, t.dataset.sid); if (s) { s.note = t.value; if (!t.value.trim()) delete s.note; clearTimeout(window.__nt); window.__nt = setTimeout(save, 400); } return; }
   if (ui.form) { if (t.id === 'fname') ui.form.name = t.value; else if (t.classList.contains('nm')) ui.form.st[+t.dataset.i].n = t.value; else if (t.classList.contains('bd')) ui.form.st[+t.dataset.i].b = t.value; }
   if (t.dataset && t.dataset.bs && isLocked(curClass())) { toast('Nur Ansicht'); return; }
   if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; if (Object.values(o).every(v => !String(v).trim())) unstamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); else stamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
@@ -254,11 +263,10 @@ function deliverFiles(files, title, extra) {
     let done = false, variant = 0;
     const can = o => { try { return !!(navigator.canShare && navigator.canShare(o)); } catch (e) { return false; } };
     const canShare = !!navigator.share; const canPick = typeof window.showSaveFilePicker === 'function';
-    const ov = overlay(`<h2>${esc(title || 'Datei')} ist fertig</h2><p class="muted small">${esc(files.map(f => f.name).join(', '))}</p>
-      ${canShare ? `<button class="btn" data-k="share">${extra && extra.shareFiles ? 'Teilen: Sicherung (.txt) in OneDrive oder andere App speichern' : 'Teilen: Speicherort wählen (OneDrive, Dateien, andere Apps)'}</button>` : ''}
-      ${canPick ? '<button class="btn" data-k="pick">Speicherort auswählen …</button>' : ''}
-      ${extra && extra.text ? '<button class="btn sec" data-k="txt">Als Text teilen (E-Mail an mich selbst, Notizen …)</button>' : ''}
-      <button class="btn sec" data-k="dl">Excel-Datei auf dem Handy speichern (Ordner „Downloads“)</button>${extra && extra.shareFiles ? '<p class="muted small">Android erlaubt das Teilen von Excel-Dateien nicht. Die .txt-Sicherung enthält dieselben Daten und lässt sich in der App wieder einspielen. Die Excel-Datei ist zum Ansehen gedacht.</p>' : ''}
+    const ov = overlay(`<h2>${esc(title || 'Datei')}</h2><p class="muted small">${esc(files.map(f => f.name).join(', '))}</p>
+      ${canShare ? `<button class="btn" data-k="share">1. Teilen (.txt)</button>` : ''}
+      ${extra && extra.text ? '<button class="btn sec" data-k="txt">2. Als Text teilen</button>' : ''}
+      <button class="btn sec" data-k="dl">3. Excel-Datei herunterladen</button>
       <p class="warn" id="dlerr" style="display:none"></p>
       <button class="btn sec" data-k="x">Schließen</button>`, async (e, o) => {
       const k = e.target.closest('[data-k]'); if (!k) return;
@@ -444,15 +452,15 @@ function buildClassSheets(wb, c, pre) {
     mkSheet(wb, { name: 'Sport Einzelwerte', title: head('Sport – alle Disziplinen (gelb = Pizza-Wertung)'), groups, headers, grade: gradeIdx,
       rows: c.st.map(s => [s.n, s.s, ...CATS.flatMap(k => cols.filter(x => x.k === k.id).flatMap(x => x.cells(s)))]) });
   }
-  if (has(c, 'geo')) {
-    const ex = G(c).ex.filter(e => e.type !== 'plus' && (!sm || e.sem === sm)); const gi = []; ex.forEach((e, i) => gi.push(2 + 2 * i + 1)); const base = 2 + ex.length * 2; gi.push(base + 1, base + 2, base + 3);
-    mkSheet(wb, { name: 'GEO', title: head('GEO'), headers: ['Name', 'M/W', ...ex.flatMap(e => [e.title + (e.mode === 'pts' ? ' (Punkte)' : ''), 'Note']), 'Plusaufgaben', 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'], grade: gi,
-      rows: c.st.map(s => { const r = geoAll(c, sm, s); return [s.n, s.s, ...ex.flatMap(e => { const v = (e.r || {})[s.id]; const g = examGrade(e, s.id); return [e.mode === 'pts' ? numOrRaw(v) : (v != null ? ({ r4: RATE[v - 1], r5: ['++', '+', '○', '−', '−−'][v - 1], grade: v }[e.mode] ?? '') : ''), g == null ? '' : r1(g)]; }), r.r.plus, r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
-  }
+  GK.filter(k => has(c, k)).forEach(k => {
+    const ex = G(c, k).ex.filter(e => e.type !== 'plus' && (!sm || e.sem === sm)); const gi = []; ex.forEach((e, i) => gi.push(2 + 2 * i + 1)); const base = 2 + ex.length * 2; gi.push(base + 1, base + 2, base + 3);
+    mkSheet(wb, { name: SN[k], title: head(SN[k]), headers: ['Name', 'M/W', ...ex.flatMap(e => [e.title + (e.mode === 'pts' ? ' (Punkte)' : ''), 'Note']), 'Plusaufgaben', 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'], grade: gi,
+      rows: c.st.map(s => { const r = geoAll(c, sm, s, undefined, k); return [s.n, s.s, ...ex.flatMap(e => { const v = (e.r || {})[s.id]; const g = examGrade(e, s.id); return [e.mode === 'pts' ? numOrRaw(v) : (v != null ? ({ r4: RATE[v - 1], r5: ['++', '+', '○', '−', '−−'][v - 1], grade: v }[e.mode] ?? '') : ''), g == null ? '' : r1(g)]; }), r.r.plus, r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
+  });
   const [y0, y1] = schoolYearRange(c), subs = subjs(c), acs = {}; subs.forEach(sb => { acs[sb] = attCounts(c, sb, y0, y1); });
-  const aCols = []; subs.forEach(sb => STATUS[sb].forEach(([k, l]) => aCols.push([sb, k, (sb === 'geo' ? 'GEO: ' : 'Sport: ') + l])));
+  const aCols = []; subs.forEach(sb => STATUS[sb].forEach(([k, l]) => aCols.push([sb, k, SN[sb] + ': ' + l])));
   const hrs = sb => acs[sb].days.length;
-  mkSheet(wb, { name: 'Anwesenheit', title: `Anwesenheit · ${c.name} · Schuljahr ${c.year || ''} (${subs.map(sb => (sb === 'geo' ? 'GEO' : 'Sport') + ': ' + hrs(sb) + ' Stunden').join(', ')})`, headers: ['Name', 'M/W', ...aCols.map(x => x[2]), ...subs.map(sb => (sb === 'geo' ? 'GEO' : 'Sport') + ': anwesend %')], widths: [26, 7],
+  mkSheet(wb, { name: 'Anwesenheit', title: `Anwesenheit · ${c.name} · Schuljahr ${c.year || ''} (${subs.map(sb => SN[sb] + ': ' + hrs(sb) + ' Stunden').join(', ')})`, headers: ['Name', 'M/W', ...aCols.map(x => x[2]), ...subs.map(sb => SN[sb] + ': anwesend %')], widths: [26, 7],
     rows: c.st.map(s => [s.n, s.s, ...aCols.map(([sb, k]) => acs[sb].res[s.id][k]), ...subs.map(sb => hrs(sb) ? Math.round(100 * acs[sb].res[s.id].ok / hrs(sb)) : '')]) });
 }
 async function exportXlsx(c) {
@@ -644,7 +652,7 @@ function Rand(c) {
 function teamStrength(c, s, base) {
   const sm = sem() || 0, v = [];
   if ((base === 'sport' || base === 'both') && has(c, 'sport')) { const a = sportAll(c, sm, s); v.push(a.T != null ? a.T : a.L); }
-  if ((base === 'geo' || base === 'both') && has(c, 'geo')) { const a = geoAll(c, sm, s); v.push(a.T != null ? a.T : a.L); }
+  if (isG(base) && has(c, base)) { const a = geoAll(c, sm, s, undefined, base); v.push(a.T != null ? a.T : a.L); }
   return mean(v);
 }
 function makeTeams(c, n, mode, base) {
@@ -669,7 +677,7 @@ function Team(c) {
   return `${topBar('Teamplaner', c.name, `c/${c.id}`)}<main>
     <div class="card"><div class="row" style="align-items:center;justify-content:space-between"><b>Anzahl Teams</b><span class="stp"><button class="cpm" ${A('tpN', -1)}>−</button><b style="min-width:30px;text-align:center;font-size:22px">${t.n}</b><button class="cpm" ${A('tpN', 1)}>+</button></span></div></div>
     ${chips(Object.entries(modeNames), t.mode, 'tpMode')}
-    ${t.mode !== 'rand' ? `<p class="muted small">${t.mode === 'fair' ? 'Verteilt so, dass die Teams insgesamt etwa gleich stark sind.' : 'Beste zusammen, dann die mittleren, dann die schwächeren.'} Grundlage: Gesamtnote in ${t.base === 'geo' ? 'GEO' : 'Sport'}${sem() ? ' im ' + sem() + '. Semester' : ' im Jahr'}; wer noch keine Note hat, zählt als Durchschnitt.</p>` : ''}
+    ${t.mode !== 'rand' ? `<p class="muted small">${t.mode === 'fair' ? 'Verteilt so, dass die Teams insgesamt etwa gleich stark sind.' : 'Beste zusammen, dann die mittleren, dann die schwächeren.'} Grundlage: Gesamtnote in ${SN[t.base]}${sem() ? ' im ' + sem() + '. Semester' : ' im Jahr'}; wer noch keine Note hat, zählt als Durchschnitt.</p>` : ''}
     <button class="btn" ${A('tpMake')}>${res ? '🔀 Neu bilden' : 'Teams bilden'}</button>
     ${out ? `<div class="tgrid">${out}</div><button class="btn" ${A('tpMake')}>🔀 Neu bilden</button><button class="btn sec" ${A('tpCopy')}>Teams als Text kopieren</button>` : ''}
     ${presChips(c)}</main>`;
@@ -700,4 +708,13 @@ Object.assign(actions, {
   tpBase: ({ v }) => { ui.tp.base = v; render(); },
   tpMake: () => { const c = curClass(), t = ui.tp; t.res = { cid: c.id, mode: t.mode, teams: makeTeams(c, t.n, t.mode, t.base) }; render(); },
   tpCopy: async () => { const r = ui.tp.res; const txt = r.teams.map((tm, i) => (r.mode === 'lg' ? 'Gruppe ' : 'Team ') + (i + 1) + ': ' + tm.map(x => x.s.n).join(', ')).join('\n'); try { await navigator.clipboard.writeText(txt); toast('Kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } }
+});
+
+/* Easter Egg: Logo zwinkert */
+document.addEventListener('click', e => {
+  const im = e.target.closest && e.target.closest('img.mini'); if (!im || im.__w) return;
+  const r = im.getBoundingClientRect(), W = r.width, cx = .804 * W, cy = .455 * W, R = .108 * W;
+  const o = document.createElement('div'); o.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${W}px;height:${W}px;pointer-events:none;z-index:60`;
+  o.innerHTML = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="#14539a"/><path d="M${cx - .085 * W} ${cy + .02 * W} Q${cx} ${cy - .1 * W} ${cx + .085 * W} ${cy + .02 * W}" fill="none" stroke="#ffb066" stroke-width="${Math.max(2, .035 * W)}" stroke-linecap="round"/></svg>`;
+  document.body.appendChild(o); im.__w = 1; setTimeout(() => { o.remove(); im.__w = 0; }, 1100);
 });

@@ -123,13 +123,18 @@ const GEO_TYPES = [
   { id: 'chk', n: 'Check-up', w: 2, mode: 'pts' },
   { id: 'mwh', n: 'Mündliche Wiederholung', w: 1, mode: 'r4' },
   { id: 'swh', n: 'Schriftliche Wiederholung', w: 1, mode: 'pts' },
+  { id: 'sa', n: 'Schularbeit', w: 5, mode: 'pts' },
+  { id: 'vwh', n: 'Vokabelwiederholung', w: 3, mode: 'pts', only: 'it' },
+  { id: 'dik', n: 'Diktat', w: 3, mode: 'pts', only: 'it' },
   { id: 'plus', n: 'Plusaufgabe', w: 0, mode: 'check' }
 ];
+const typesFor = k => GEO_TYPES.filter(t => !t.only || t.only === k);
 
 const STATUS = {
   sport: [['ok', 'anwesend'], ['fehlt', 'fehlt'], ['bef', 'befreit'], ['vk', 'verletzt / krank'], ['kg', 'kein Turngewand']],
   geo: [['ok', 'da'], ['fehlt', 'nicht da']]
 };
+STATUS.gpb = STATUS.geo; STATUS.it = STATUS.geo;
 
 // Eingabearten (Strecke oder Runden)
 const MODES = {
@@ -150,4 +155,8 @@ const BMI_REF = {
 };
 
 // Pastellfarben: [Hintergrund, Rahmen/Auswahl]
-const PAL = { kf: ['#d4efe9', '#2a8a7a'], la: ['#fdf0b8', '#b08900'], ge: ['#e3d9f6', '#7a58c0'], sw: ['#c8defa', '#2f6fb8'], ko: ['#fad7d7', '#c0504d'], koo: ['#fbe0c3', '#c27a2a'], sp: ['#d9f0d0', '#4c9a3a'], sem: ['#dfe3f3', '#5b6fb0'], jahr: ['#f2dff0', '#a24f9c'], geo: ['#dff1e3', '#2f8a4d'], sport: ['#d6def2', '#3f63ad'] };
+const GK = ['geo', 'gpb', 'it'], ALLS = ['geo', 'gpb', 'it', 'sport'];
+const SN = { geo: 'GEO', gpb: 'GPB', it: 'IT', sport: 'Sport' };
+const SFULL = { geo: 'Geographie und Wirtschaftskunde (GEO)', gpb: 'Geschichte und politische Bildung (GPB)', it: 'Italienisch (IT)', sport: 'Sport' };
+const isG = k => GK.includes(k);
+const PAL = { gpb: ['#f3e2cf', '#9a5b1e'], it: ['#fbdcdc', '#b03a3a'], kf: ['#d4efe9', '#2a8a7a'], la: ['#fdf0b8', '#b08900'], ge: ['#e3d9f6', '#7a58c0'], sw: ['#c8defa', '#2f6fb8'], ko: ['#fad7d7', '#c0504d'], koo: ['#fbe0c3', '#c27a2a'], sp: ['#d9f0d0', '#4c9a3a'], sem: ['#dfe3f3', '#5b6fb0'], jahr: ['#f2dff0', '#a24f9c'], geo: ['#dff1e3', '#2f8a4d'], sport: ['#d6def2', '#3f63ad'] };

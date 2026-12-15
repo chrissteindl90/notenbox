@@ -154,3 +154,8 @@ h3.ok3{color:#1d5a30}
 .tm{padding:7px 10px;border-top:1px solid rgba(0,0,0,.07);color:#16202b}
 .stp{display:flex;align-items:center;gap:10px}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
+
+.k .s-geo{background:#dff1e3;color:#1d5a30}.k .s-gpb{background:#f3e2cf;color:#6b3d10}.k .s-it{background:#fbdcdc;color:#7d2323}.k .s-sport{background:#d6def2;color:#1b3a73}
+
+.toast.undo{display:flex;gap:14px;align-items:center}.toast.undo button{background:#fff;color:#16202b;border:0;border-radius:8px;padding:6px 10px;font-weight:600}
+.card.bk{display:block;width:100%;text-align:left;font:inherit}
