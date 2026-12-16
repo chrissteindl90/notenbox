@@ -278,7 +278,7 @@ function render() {
     if (!p.length) h = Home();
     else if (p[0] === 'set') h = Settings();
     else if (p[0] === 'new') h = ClassForm(null);
-    else if (p[0] === 'wk') h = Wk(p);
+    else if (p[0] === 'wk') h = typeof Wk === 'function' ? Wk(p) : '';
     else if (p[0] === 'c') {
       const c = cls(p[1]); if (!c) { nav(''); return; }
       const r = p[2];
@@ -359,7 +359,7 @@ function ClassMenu(c) {
     <section class="cl2 cl-o"><h4>Werte</h4><div class="gc">
       ${cm === 'sport' ? go('Sport-Werte', 'sliders', `c/${c.id}/werte`, 't-o') + B('Test erstellen', 'plus', 'addCustom', ui.sport.cat, 't-o') : go('Gewichtung &amp; Skala', 'sliders', 'set', 't-o') + B('Test erstellen', 'plus', 'newExam', c.id, 't-o')}
     </div></section>
-    <section class="cl2 cl-p"><h4>Tools</h4><div class="gc">
+    <section class="cl2 cl-p"><h4>Tools</h4><div class="gc g3">
       ${B('Videodelay', 'cam', 'delayCam', undefined, 't-p')}${B('Teamplaner', 'team', 'nav', `c/${c.id}/team`, 't-p')}${B('Zufalls&shy;schüler', 'dice', 'nav', `c/${c.id}/rand`, 't-p')}${B('Klick&shy;zähler', 'cnt', 'nav', `c/${c.id}/cnt`, 't-p')}${B('Sounds', 'spk', 'nav', `c/${c.id}/snd`, 't-p')}${B('Wett&shy;kämpfe', 'trophy', 'wkOpen', c.id, 't-p')}
     </div></section>
   </main>`;
@@ -667,5 +667,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.3</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.6</p></main>`;
 }

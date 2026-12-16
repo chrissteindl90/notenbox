@@ -774,8 +774,7 @@ document.addEventListener('click', e => {
 const SND = [['applaus','👏','Applaus'],['jubel','🎉','Jubel'],['airhorn-dj','📯','Air Horn DJ'],['airhorn','📣','Air Horn'],['peitsche','🪢','Peitsche'],['tuerklingel','🔔','Türklingel'],['ziege','🐐','Ziege'],['hahn','🐓','Hahn'],['badumtss','🥁','Ba-dum-tss'],['trommelwirbel','🥁','Trommelwirbel'],['kassa','💰','Kassa'],['sadtrombone','😢','Sad Trombone'],['gong','🥇','Gong'],['buzzer','🚫','Buzzer']];
 const _snd = {}; let _sndNow = null;
 function Sounds(c) {
-  return `${topBar('Sounds', c.name, `c/${c.id}`)}<main><div class="snd-grid">${SND.map(([k, e, l]) => `<button class="snd-b" id="sb-${k}" ${A('sndPlay', k)}><span class="snd-e">${e}</span><span class="snd-l">${l}</span></button>`).join('')}</div>
-  <button class="btn sec" style="width:100%;margin-top:14px" ${A('sndStop')}>⏹ Stopp</button></main>`;
+  return `${topBar('Sounds', c.name, `c/${c.id}`)}<main><div class="snd-grid">${SND.map(([k, e, l]) => `<button class="snd-b" id="sb-${k}" ${A('sndPlay', k)}><span class="snd-e">${e}</span><span class="snd-l">${l}</span></button>`).join('')}</div></main>`;
 }
 function sndMark(k) { document.querySelectorAll('.snd-b').forEach(b => b.classList.toggle('on', k && b.id === 'sb-' + k)); }
 Object.assign(actions, {
