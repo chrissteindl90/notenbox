@@ -394,7 +394,7 @@ async function ocrImage(file) {
     if (!rows.length) return toast('Es wurde kein Text erkannt. Bitte ein schärferes, gerades Bild versuchen.');
     const txt = rows.map(x => [x[0], x[1], x[2]].join('; ')).join('\n');
     openFormSheet(`<h2>Erkannte Liste prüfen</h2><p class="muted small">Eine Person pro Zeile: Name; M/W; Geburtsdatum. Hier kannst du Fehler direkt korrigieren oder Zeilen löschen.</p><textarea name="t" rows="12">${esc(txt)}</textarea>`,
-      v => { const rr = v('t').split(/\r?\n/).map(l => l.split(/[;\t]/).map(x => x.trim())).filter(a => a[0] && a[0].length > 1).map(a => [a[0], a[1] || '', a[2] || '']); if (!rr.length) return false; addParsed(rr); });
+      v => { const rr = v('t').split(/\r?\n/).map(l => l.split(/[;\t]/).map(x => x.trim())).filter(a => a[0] && a[0].length > 1).map(a => [a[0], a[1] || '', a[2] || '']); if (!rr.length) return false; addParsedAny(rr); });
   } catch (e) { console.error(e); ov.remove(); toast('Texterkennung nicht möglich: ' + (e.message || e)); }
 }
 
@@ -717,4 +717,74 @@ document.addEventListener('click', e => {
   const o = document.createElement('div'); o.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${W}px;height:${W}px;pointer-events:none;z-index:60`;
   o.innerHTML = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="#14539a"/><path d="M${cx - .085 * W} ${cy + .02 * W} Q${cx} ${cy - .1 * W} ${cx + .085 * W} ${cy + .02 * W}" fill="none" stroke="#ffb066" stroke-width="${Math.max(2, .035 * W)}" stroke-linecap="round"/></svg>`;
   document.body.appendChild(o); im.__w = 1; setTimeout(() => { o.remove(); im.__w = 0; }, 1100);
+});
+
+/* ---------- Tool: Klickzähler ---------- */
+const CNK = 'notenbox.cnt';
+ui.cnt = (() => { try { return JSON.parse(localStorage.getItem(CNK)) || { n: 0, mute: false }; } catch (e) { return { n: 0, mute: false }; } })();
+const cntSave = () => { try { localStorage.setItem(CNK, JSON.stringify(ui.cnt)); } catch (e) { } };
+const cntDigits = n => String(Math.max(0, n)).padStart(3, '0').split('');
+function Counter(c) {
+  const d = cntDigits(ui.cnt.n);
+  return `${topBar('Klickzähler', c.name, `c/${c.id}`)}<main class="cnt">
+    <div class="flip" id="flip">${d.map(x => `<div class="fd"><span>${x}</span></div>`).join('')}</div>
+    <button class="cnt-go" ${A('cntTap', 1)}>+1</button>
+    <div class="row"><button class="btn sec" ${A('cntTap', -1)}>−1</button><button class="btn sec" ${A('cntReset')}>Auf 0 setzen</button></div>
+    <label class="row chk"><input type="checkbox" id="cmute" ${ui.cnt.mute ? 'checked' : ''} data-a="cntMute"> Ton aus</label></main>`;
+}
+function cntClick() {
+  if (ui.cnt.mute) return; const a = cpCtx(); if (!a) return;
+  const len = Math.floor(a.sampleRate * 0.03), buf = a.createBuffer(1, len, a.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); f.type = 'bandpass'; f.frequency.value = 2200; g.gain.value = 1.2; s.buffer = buf; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+  cpTone(220, 0.01, 0.06, 'square', 0.15);
+  try { navigator.vibrate && navigator.vibrate(12); } catch (e) { }
+}
+Object.assign(actions, {
+  cntTap: d => {
+    const old = cntDigits(ui.cnt.n); ui.cnt.n = Math.max(0, ui.cnt.n + d); cntSave(); cntClick();
+    const nw = cntDigits(ui.cnt.n), box = document.getElementById('flip'); if (!box) return;
+    while (box.children.length < nw.length) { const e = document.createElement('div'); e.className = 'fd'; e.innerHTML = '<span>0</span>'; box.prepend(e); old.unshift('0'); }
+    while (box.children.length > nw.length) box.firstChild.remove();
+    nw.forEach((x, i) => { const cell = box.children[i], cur = cell.querySelector('span:not(.out)'); if (cur && cur.textContent === x) return;
+      if (cur) { cur.className = 'out'; setTimeout(() => cur.remove(), 300); }
+      const n = document.createElement('span'); n.textContent = x; n.className = 'in'; cell.appendChild(n); });
+  },
+  cntReset: () => { if (ui.cnt.n && !confirm('Zähler auf 0 setzen?')) return; ui.cnt.n = 0; cntSave(); render(); },
+  cntMute: () => { ui.cnt.mute = document.getElementById('cmute').checked; cntSave(); }
+});
+
+/* Easter Egg: 5x Logo antippen = Konfetti */
+let _lgT = [];
+function confetti() {
+  const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:80'; cv.width = innerWidth; cv.height = innerHeight; document.body.appendChild(cv);
+  const g = cv.getContext('2d'), cols = ['#ffb066', '#14539a', '#2f8a4d', '#d04555', '#f3c614', '#a24cb5', '#1f9a8c'];
+  const P = Array.from({ length: 160 }, () => ({ x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * .6, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, s: 6 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: cols[Math.floor(Math.random() * cols.length)] }));
+  const t0 = performance.now();
+  (function f(t) { g.clearRect(0, 0, cv.width, cv.height); P.forEach(p => { p.x += p.vx; p.y += p.vy; p.r += p.vr; p.vx += Math.sin(p.r) * .05; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .6); g.restore(); });
+    if (t - t0 < 4200) requestAnimationFrame(f); else cv.remove(); })(t0);
+}
+document.addEventListener('click', e => {
+  if (!(e.target.closest && e.target.closest('img.mini'))) return;
+  const n = Date.now(); _lgT = _lgT.filter(x => n - x < 3000); _lgT.push(n);
+  if (_lgT.length >= 5) { _lgT = []; confetti(); }
+});
+
+/* ---- Sounds ---- */
+const SND = [['applaus','👏','Applaus'],['jubel','🎉','Jubel'],['airhorn-dj','📯','Air Horn DJ'],['airhorn','📣','Air Horn'],['peitsche','🪢','Peitsche'],['tuerklingel','🔔','Türklingel'],['ziege','🐐','Ziege'],['hahn','🐓','Hahn'],['badumtss','🥁','Ba-dum-tss'],['trommelwirbel','🥁','Trommelwirbel'],['kassa','💰','Kassa'],['sadtrombone','😢','Sad Trombone'],['gong','🥇','Gong'],['buzzer','🚫','Buzzer']];
+const _snd = {}; let _sndNow = null;
+function Sounds(c) {
+  return `${topBar('Sounds', c.name, `c/${c.id}`)}<main><div class="snd-grid">${SND.map(([k, e, l]) => `<button class="snd-b" id="sb-${k}" ${A('sndPlay', k)}><span class="snd-e">${e}</span><span class="snd-l">${l}</span></button>`).join('')}</div>
+  <button class="btn sec" style="width:100%;margin-top:14px" ${A('sndStop')}>⏹ Stopp</button></main>`;
+}
+function sndMark(k) { document.querySelectorAll('.snd-b').forEach(b => b.classList.toggle('on', k && b.id === 'sb-' + k)); }
+Object.assign(actions, {
+  sndPlay: k => {
+    if (_sndNow) { _sndNow.pause(); _sndNow.currentTime = 0; }
+    const au = _snd[k] || (_snd[k] = new Audio('sounds/' + k + '.mp3'));
+    _sndNow = au; au.currentTime = 0; sndMark(k);
+    au.onended = () => { if (_sndNow === au) sndMark(null); };
+    const pr = au.play(); if (pr && pr.catch) pr.catch(() => { toast('Ton konnte nicht abgespielt werden'); sndMark(null); });
+  },
+  sndStop: () => { if (_sndNow) { _sndNow.pause(); _sndNow.currentTime = 0; } sndMark(null); }
 });
