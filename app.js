@@ -41,7 +41,7 @@ const isPast = c => syStart(c.year || curSY()) < syStart(curSY());
 const isLocked = c => !!c && isPast(c) && !c.unlocked;
 function syList() { const s = new Set(db.classes.map(c => c.year || curSY())); s.add(curSY()); s.add(selSY()); return [...s].sort().reverse(); }
 function syOpts(cur) { const y0 = syStart(curSY()), s = new Set(); if (cur) s.add(cur); for (let y = y0 - 4; y <= y0 + 1; y++) s.add(y + '/' + String(y + 1).slice(2)); return [...s].sort().reverse(); }
-const IC = { spk: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/>', cnt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>', check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
+const IC = { coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10h4a1.5 1.5 0 0 1 0 3h-4"/>', seat: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/>', spk: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/>', cnt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>', check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
 const icon = (n, s) => `<svg width="${s || 30}" height="${s || 30}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
 const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
@@ -248,7 +248,8 @@ function openKeypad(o) {
       <div class="prev">${o.preview ? o.preview(all()) : ''}</div>
       <div class="pad">${keys.map(k => `<button data-k="${k}">${k === 'bs' ? '⌫' : k}</button>`).join('')}${extra.map(([l, v]) => `<button data-k="x" data-s="${esc(v)}">${l}</button>`).join('')}</div>
       <div class="row">${o.multi ? '<button class="btn sec" data-k="add">+ Versuch</button>' : ''}<button class="btn sec" data-k="clear">Löschen</button></div>
-      <div class="row"><button class="btn sec" data-k="cancel">Abbrechen</button><button class="btn" data-k="ok">Speichern</button></div></div>`;
+      <div class="row"><button class="btn sec" data-k="cancel">Abbrechen</button><button class="btn" data-k="ok">Speichern</button></div>
+      ${o.next ? '<div class="row"><button class="btn" style="background:#2e9e5b" data-k="next">Speichern &amp; nächster Schüler ›</button></div>' : ''}</div>`;
   };
   ov.addEventListener('click', e => {
     if (e.target === ov) return ov.remove();
@@ -259,6 +260,7 @@ function openKeypad(o) {
     else if (k === 'add') { if (cur) { const c = cv(cur); if (c != null) { vals.push(c); cur = ''; } } }
     else if (k === 'clear') { o.onSave([]); ov.remove(); render(); return; }
     else if (k === 'cancel') return ov.remove();
+    else if (k === 'next') { const r = all(); o.onSave(r); ov.remove(); render(); o.next(); return; }
     else if (k === 'ok') { const r = all(); o.onSave(r); ov.remove(); render(); return; }
     else if (k === 'x') { const v = b.dataset.s; if (v.startsWith(',') ? !/[,:\/]/.test(cur) : !/[,:\/]/.test(cur)) cur += v; }
     else if (cur.length < 8) { if ((k === ',' || k === ':' || k === '/') && /[,:\/]/.test(cur)) { } else cur += k; }
@@ -301,12 +303,16 @@ function render() {
       else if (r === 'team') h = Team(c);
       else if (r === 'sw') h = Swim(c, p[3]);
       else if (r === 'bmi') h = Bmi(c);
+      else if (r === 'kfh') h = KfHelp(c);
+      else if (r === 'dc') h = DiceCoin(c);
+      else if (r === 'seat') h = Seat(c);
       else if (r === 'attstat') { ui.att.tab = 'out'; h = Att(c); }
       else if (isG(r)) { ui.cm = r; h = p[3] ? GeoExam(c, p[3]) : Geo(c); }
       else if (r === 'ma') { if (isG(p[3])) ui.cm = p[3]; h = Ma(c, p[3]); }
       else if (r === 'ue') h = Uebersicht(c);
       else if (r === 'show') h = p[3] ? ShowStudent(c, p[3]) : ShowList(c);
       else if (r === 'werte') h = Werte(c);
+      else if (r === 'gew') h = Gew(c);
       else if (r === 'cset') h = ClassForm(c, 'set');
       else h = ClassMenu(c);
     } else h = Home();
@@ -349,7 +355,7 @@ function Home() {
 }
 
 function ClassMenu(c) {
-  const sb = subjs(c); if (!sb.includes(ui.cm)) ui.cm = sb[0]; const cm = ui.cm;
+  const sb = subjs(c); if (!sb.includes(ui.cm)) ui.cm = sb[0]; const cm = ui.cm; const isSp = sb.includes('sport'), isOt = sb.some(k => k !== 'sport');
   const B = (label, ic, a, p, tone) => `<button class="cb ${tone}" ${A(a, p)}><span>${icon(ic)}</span>${label}</button>`;
   const go = (label, ic, path, tone) => B(label, ic, 'goSub', path, tone);
   const lock = isPast(c) ? (c.unlocked ? `<div class="card due">Vergangenes Schuljahr, zur Bearbeitung freigegeben. <button class="btn sec" ${A('unlock', c.id)}>Wieder sperren</button></div>` : `<div class="card due"><b>Schuljahr ${esc(c.year)} abgeschlossen: nur Ansicht.</b><button class="btn sec" ${A('unlock', c.id)}>Zur Bearbeitung freigeben</button></div>`) : '';
@@ -364,20 +370,21 @@ function ClassMenu(c) {
       ${go('Gesamte Klasse', 'table', `c/${c.id}/ue`, 't-b')}${go('Einzelansicht', 'person', `c/${c.id}/show`, 't-b')}
     </div></section>
     <section class="cl2 cl-o"><h4>Werte</h4><div class="gc">
-      ${cm === 'sport' ? go('Sport-Werte', 'sliders', `c/${c.id}/werte`, 't-o') + B('Test erstellen', 'plus', 'addCustom', ui.sport.cat, 't-o') : go('Gewichtung &amp; Skala', 'sliders', 'set', 't-o') + B('Test erstellen', 'plus', 'newExam', c.id, 't-o')}
+      ${cm === 'sport' ? go('Sport-Werte', 'sliders', `c/${c.id}/werte`, 't-o') + B('Test erstellen', 'plus', 'addCustom', ui.sport.cat, 't-o') : go('Gewichtung der Leistungen', 'sliders', `c/${c.id}/gew`, 't-o')}
     </div></section>
     <section class="cl2 cl-p"><h4>Tools</h4><div class="gc g3">
-      ${B('Videodelay', 'cam', 'delayCam', undefined, 't-p')}${B('Teamplaner', 'team', 'nav', `c/${c.id}/team`, 't-p')}${B('Zufalls&shy;schüler', 'dice', 'nav', `c/${c.id}/rand`, 't-p')}${B('Klick&shy;zähler', 'cnt', 'nav', `c/${c.id}/cnt`, 't-p')}${B('Sounds', 'spk', 'nav', `c/${c.id}/snd`, 't-p')}${B('Wett&shy;kämpfe', 'trophy', 'wkOpen', c.id, 't-p')}
+      ${(isSp ? B('Videodelay', 'cam', 'delayCam', undefined, 't-p') : '')}${B('Teamplaner', 'team', 'nav', `c/${c.id}/team`, 't-p')}${B('Zufalls&shy;schüler', 'dice', 'nav', `c/${c.id}/rand`, 't-p')}${isOt ? B('Sitzplan', 'seat', 'nav', `c/${c.id}/seat`, 't-p') : ''}${B('Würfel &amp; Münze', 'coin', 'nav', `c/${c.id}/dc`, 't-p')}${B('Klick&shy;zähler', 'cnt', 'nav', `c/${c.id}/cnt`, 't-p')}${B('Sounds', 'spk', 'nav', `c/${c.id}/snd`, 't-p')}${isSp ? B('Wett&shy;kämpfe', 'trophy', 'wkOpen', c.id, 't-p') : ''}
     </div></section>
   </main>`;
 }
 
+const SCOL = { geo: '#2e9e5b', gpb: '#9b6a3c', it: '#d64545', sport: '#2f6fd0' };
 function ClassSetBody(c) {
   const ss = getSplit(c, 'sport');
   return `<div class="card"><label class="row"><input type="checkbox" id="ov" ${c.split ? 'checked' : ''}> <b>Verhältnis Leistung / Mitarbeit für diese Klasse anders</b></label>
     <p class="muted small">Sonst gilt die allgemeine Einstellung.</p>
-    ${GK.filter(k => has(c, k) || k === 'geo').map(k => { const g = getSplit(c, k); return `<label>${SN[k]}: Leistung % <input id="gl_${k}" type="number" value="${g[0]}"> Mitarbeit % <input id="gm_${k}" type="number" value="${g[1]}"></label>`; }).join('')}
-    <label>Sport: Leistung % <input id="sl" type="number" value="${ss[0]}"> Mitarbeit % <input id="sm" type="number" value="${ss[1]}"></label></div>
+    ${GK.filter(k => has(c, k)).map(k => { const g = getSplit(c, k); return `<div class="sbox" style="border-left-color:${SCOL[k]}"><h4>${SFULL[k] || SN[k]}</h4><label class="inl">Leistung % <input id="gl_${k}" type="number" value="${g[0]}"></label><label class="inl">Mitarbeit % <input id="gm_${k}" type="number" value="${g[1]}"></label></div>`; }).join('')}
+    ${has(c, 'sport') ? `<div class="sbox" style="border-left-color:${SCOL.sport}"><h4>Sport</h4><label class="inl">Leistung % <input id="sl" type="number" value="${ss[0]}"></label><label class="inl">Mitarbeit % <input id="sm" type="number" value="${ss[1]}"></label></div>` : ''}</div>
     <button class="btn" ${A('saveClassSet', c.id)}>Speichern</button>
     <hr><button class="btn sec" ${A('archive', c.id)}>${c.arch ? 'Aus Archiv holen' : 'Archivieren (abgeschlossenes Jahr)'}</button>
     <button class="btn sec" ${A('newYear', c.id)}>Neues Schuljahr: Klasse mit Schülerliste kopieren</button>
@@ -483,7 +490,7 @@ function Sport(c) {
     ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), u.cat, 'sportCat')}
     ${grpChips(ds, u.disc, 'sportDisc', PAL[u.cat], true)}
     ${descBox(d)}
-    ${lapBox(d)}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
+    ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin-bottom:10px" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}${lapBox(d)}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
     ${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test: Runden zählen${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
     ${d.pizza ? `<p class="muted">${esc(pizzaTxt(c.jg))}</p>` : ''}
@@ -525,13 +532,15 @@ function Bmi(c) {
 }
 
 /* --- GEO --- */
+const LTC = { sa: 'r', test: 'r', mp: 'r', mwh: 'b', swh: 'b', vwh: 'b', dik: 'b', plus: 'y', chk: 'o' };
 const typeOf = id => GEO_TYPES.find(t => t.id === id);
 function Geo(c) {
+  ui.examNew = null; ui.exShow = null;
   const k = gkey(), sm = sem(), ex = G(c, k).ex.filter(e => !sm || e.sem === sm);
   return `${topBar(SN[k], c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), 'c/' + c.id)}<main>
     ${semBar()}
     <button class="btn" ${A('newExam', c.id)}>+ Neue Leistung</button>
-    <div class="card">${ex.map(e => { const n = c.st.filter(s => (e.r || {})[s.id] != null && (e.r || {})[s.id] !== '').length; return `<button class="arow" ${A('nav', `c/${c.id}/${k}/${e.id}`)}><span><b>${esc(e.title)}</b><br><small>${esc(typeOf(e.type).n)} · ${esc(e.date || '')}</small></span><b>${n}/${c.st.length}</b></button>`; }).join('') || '<p class="muted">Noch keine Leistung in diesem Zeitraum.</p>'}</div>
+    <div class="card">${ex.slice().sort((p, q) => (q.type === 'sa') - (p.type === 'sa')).map(e => { const n = c.st.filter(s => (e.r || {})[s.id] != null && (e.r || {})[s.id] !== '').length; return `<button class="arow lt-${LTC[e.type] || 'x'}" ${A('nav', `c/${c.id}/${k}/${e.id}`)}><span><b>${esc(e.title)}</b><br><small>${esc(typeOf(e.type).n)} · ${esc(e.date || '')}</small></span><b>${n}/${c.st.length}</b></button>`; }).join('') || '<p class="muted">Noch keine Leistung in diesem Zeitraum.</p>'}</div>
     <button class="btn sec" ${A('nav', `c/${c.id}/ma/${k}`)}>Mitarbeit eintragen</button></main>`;
 }
 function GeoExam(c, eid) {
@@ -547,10 +556,18 @@ function GeoExam(c, eid) {
   }).join('');
   const t = typeOf(e.type);
   return `${topBar(e.title, `${t.n} · ${e.date || ''} · ${e.sem}. Sem.`, `c/${c.id}/${k}`)}<main>
-    ${e.mode === 'pts' ? `<div class="card sum">${e.max} Punkte · Note 1 ab ${e.cuts[0]}, 2 ab ${e.cuts[1]}, 3 ab ${e.cuts[2]}, 4 ab ${e.cuts[3]}</div>` : ''}
+    ${e.mode === 'pts' && (ui.examNew === e.id || ui.exShow === e.id) ? `<div class="card sum">${e.max} Punkte · Note 1 ab ${e.cuts[0]}, 2 ab ${e.cuts[1]}, 3 ab ${e.cuts[2]}, 4 ab ${e.cuts[3]}</div>` : e.mode === 'pts' ? `<button class="btn sec" style="width:100%;margin-bottom:8px" ${A('exShow', e.id)}>Punkteverteilung anzeigen</button>` : ''}
     <div class="card">${rows}</div>
     <p class="muted small">${e.mode === 'pts' ? 'Antippen, Punkte tippen, speichern.' : 'Nochmal auf die gewählte Bewertung tippen entfernt sie.'}</p>
     <div class="row"><button class="btn sec" ${A('editExam', { c: c.id, e: eid })}>Test / Punkteskala ändern</button><button class="btn danger" ${A('delExam', { c: c.id, e: eid })}>Löschen</button></div></main>`;
+}
+function Gew(c) {
+  const k = gkey(), g = db.cfg.geo, ts = typesFor(k).filter(t => t.id !== 'plus');
+  return `${topBar('Gewichtung der Leistungen', SFULL[k] + ' · ' + c.name, `c/${c.id}`)}<main>
+    <div class="card">${ts.map(t => `<label class="inl">${t.n} <input type="number" step="0.5" min="0" data-gw="${t.id}" value="${g.w[t.id]}"></label>`).join('')}
+    <label class="inl">Plusaufgabe: Bonus je Aufgabe <input type="number" step="0.05" min="0" id="gwplus" value="${g.plus}"></label></div>
+    <p class="muted small">Je höher die Zahl, desto stärker zählt die Leistungsart in der Leistungsnote. Die Gewichtung gilt für alle Klassen.</p>
+    <button class="btn" ${A('gewSave')}>Speichern</button></main>`;
 }
 function Ma(c, subj) {
   const sm = sem() || 1; const m = isG(subj) ? G(c, subj).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
@@ -623,7 +640,7 @@ function ShowStudent(c, sid) {
 /* --- Werte zeigen --- */
 const needHtml = (d, v) => { const n = needInfo(d, v); return n ? ` <small class="muted">= ${esc(n)}</small>` : ''; };
 function lapBox(d) {
-  if (d.id !== 'la_cooper' && d.id !== 'kf_lauf') return ''; const L = LAP();
+  if (d.id !== 'la_cooper') return ''; const L = LAP();
   return `<div class="card lapbox"><label>Länge einer Runde (m) <input type="number" inputmode="decimal" data-lap="${d.id === 'kf_lauf' ? 'kf' : 'coop'}" value="${d.id === 'kf_lauf' ? L.kf : L.coop}"></label>${d.id === 'kf_lauf' ? `<label>Abstand der Hütchen (m) <input type="number" inputmode="decimal" data-lap="hut" value="${L.hut}"></label>` : ''}</div>`;
 }
 function fmtThr(d, raw) { return raw === '' || raw == null ? '–' : raw; }
@@ -681,5 +698,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.11</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.20</p></main>`;
 }

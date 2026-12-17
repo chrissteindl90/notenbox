@@ -118,12 +118,12 @@ const SW = {
 
 // GEO-Leistungsarten: Gewichtung (änderbar), Standard-Bewertungsart
 const GEO_TYPES = [
+  { id: 'sa', n: 'Schularbeit', w: 5, mode: 'pts' },
   { id: 'test', n: 'Test', w: 3, mode: 'pts' },
   { id: 'mp', n: 'Mündliche Prüfung', w: 3, mode: 'grade' },
   { id: 'chk', n: 'Check-up', w: 2, mode: 'pts' },
   { id: 'mwh', n: 'Mündliche Wiederholung', w: 1, mode: 'r4' },
   { id: 'swh', n: 'Schriftliche Wiederholung', w: 1, mode: 'pts' },
-  { id: 'sa', n: 'Schularbeit', w: 5, mode: 'pts' },
   { id: 'vwh', n: 'Vokabelwiederholung', w: 3, mode: 'pts', only: 'it' },
   { id: 'dik', n: 'Diktat', w: 3, mode: 'pts', only: 'it' },
   { id: 'plus', n: 'Plusaufgabe', w: 0, mode: 'check' }
@@ -143,7 +143,7 @@ const MODES = {
 };
 const PIZZA = { 1: 12, 2: 12, 3: 12.5, 4: 12.5, 5: 13, 6: 13, 7: 13, 8: 13 }; // Runden à 230 m
 const LAPD = { coop: 230, kf: 60, hut: 10 };
-const LAP = () => { let o = {}; try { o = db.cfg.lap || {}; } catch (e) { } return { coop: +o.coop > 0 ? +o.coop : LAPD.coop, kf: +o.kf > 0 ? +o.kf : LAPD.kf, hut: +o.hut > 0 ? +o.hut : LAPD.hut }; };
+const LAP = () => { let o = {}; try { o = db.cfg.lap || {}; } catch (e) { } return { coop: +o.coop > 0 ? +o.coop : LAPD.coop, kf: LAPD.kf, hut: LAPD.hut }; }; // 8-Min-Lauf ist standardisiert: 60 m Runde, 10 m Hütchen
 const QT = ['', ' + ¼', ' + ½', ' + ¾'];
 const lapsTxt = (qn) => Math.floor(qn / 4) + ' R.' + QT[qn % 4];
 const rTxt = n => String(Math.round(n * 100) / 100).replace('.', ',');

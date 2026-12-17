@@ -30,7 +30,7 @@ function examForm(c, e) {
     const o = { type: v('type'), title: v('title').trim(), date: v('date'), sem: +v('sem'), mode: v('mode'), max: +v('max'), cuts: [+v('c0'), +v('c1'), +v('c2'), +v('c3')] };
     if (!o.title) o.title = typeOf(o.type).n;
     if (o.mode === 'pts' && (!(o.cuts[0] > o.cuts[1] && o.cuts[1] > o.cuts[2] && o.cuts[2] > o.cuts[3]) || !(o.max >= o.cuts[0]))) { toast('Skala prüfen: Grenzen müssen absteigen, Punkte gesamt ≥ Note-1-Grenze'); return false; }
-    if (e) Object.assign(e, o); else { o.id = uid(); o.r = {}; G(c).ex.push(o); }
+    if (e) Object.assign(e, o); else { o.id = uid(); o.r = {}; G(c).ex.push(o); ui.examNew = o.id; }
     save(); if (e) render(); else nav(`c/${c.id}/${gkey()}/${o.id}`);
   },
   ov => {
@@ -106,6 +106,15 @@ const actions = {
   turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'ge_pkt'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); },
   swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
   newExam: id => examForm(cls(id), null),
+  exShow: id => { ui.exShow = id; render(); },
+  gewSave: () => {
+    const k = gkey(), old = JSON.parse(JSON.stringify(db.cfg.geo)), g = JSON.parse(JSON.stringify(old));
+    document.querySelectorAll('[data-gw]').forEach(i => { g.w[i.dataset.gw] = Math.max(0, +i.value || 0); });
+    g.plus = Math.max(0, +val('gwplus') || 0);
+    let n = 0, tot = 0; db.classes.forEach(c => GK.filter(q => has(c, q)).forEach(q => c.st.forEach(s => { const a = geoCalc(c, 0, s, old, q).L, b = geoCalc(c, 0, s, g, q).L; if (a != null) { tot++; if (Math.abs(a - b) > 0.049) n++; } })));
+    if (n && !confirm(`Mit der neuen Gewichtung ändern sich ${n} von ${tot} Leistungsnoten (alle Klassen). Übernehmen?`)) return;
+    db.cfg.geo = g; save(); toast('Gespeichert'); history.back();
+  },
   editExam: ({ c, e }) => examForm(cls(c), G(cls(c)).ex.find(x => x.id === e)),
   delExam: ({ c, e }) => { const cc = cls(c), k = gkey(); undoable('Leistung gelöscht', () => { G(cc, k).ex = G(cc, k).ex.filter(x => x.id !== e); save(); nav(`c/${c}/${k}`); }); },
   examPts: ({ e, s }) => {
@@ -113,6 +122,7 @@ const actions = {
     openKeypad({
       title: st.n, sub: `${ex.title} · ${ex.max} Punkte`, unit: 'Punkte', multi: false, vals: ex.r[s] != null && ex.r[s] !== '' ? [String(ex.r[s])] : [],
       preview: vals => { if (!vals.length) return ''; const tmp = Object.assign({}, ex, { r: { x: vals[0] } }); const p = num(vals[0]); if (p == null) return ''; if (p > ex.max) return '<span class="warn">mehr als die Maximalpunkte</span>'; const f = fineGrade(p, ex.cuts.map(Number), 0, +ex.max); return `Note ${f.g} · <b>${fmt(f.v)}</b>`; },
+      next: () => { const i = c.st.findIndex(x => x.id === s), n = c.st[i + 1]; if (!n) return toast('Das war der letzte Schüler'); actions.examPts({ e, s: n.id }); },
       onSave: vals => { if (vals.length) { ex.r[s] = vals[0]; stamp(c, ex.sem, s, 'ex_' + e); } else { delete ex.r[s]; unstamp(c, ex.sem, s, 'ex_' + e); } save(); }
     });
   },
@@ -177,7 +187,7 @@ const actions = {
     const id = f.id || db.classes[db.classes.length - 1].id; db.ui.sy = f.year; ui.form = null; save(); nav('c/' + id);
   },
   saveClassSet: id => {
-    const c = cls(id); if (document.getElementById('ov').checked) { c.split = { sport: [+val('sl'), +val('sm')] }; GK.forEach(k => { if (document.getElementById('gl_' + k)) c.split[k] = [+val('gl_' + k), +val('gm_' + k)]; }); } else delete c.split;
+    const c = cls(id); if (document.getElementById('ov').checked) { c.split = {}; if (document.getElementById('sl')) c.split.sport = [+val('sl'), +val('sm')]; GK.forEach(k => { if (document.getElementById('gl_' + k)) c.split[k] = [+val('gl_' + k), +val('gm_' + k)]; }); } else delete c.split;
     save(); toast('Gespeichert'); nav('c/' + id);
   },
   archive: id => { const c = cls(id); c.arch = !c.arch; save(); nav(''); },
@@ -773,8 +783,8 @@ document.addEventListener('click', e => {
 });
 
 /* ---- Sounds ---- */
-const SND_SVG = { cymbal: '<svg viewBox="0 0 64 64" width="44" height="44"><path d="M32 30v28M24 58h16" stroke="#555" stroke-width="3" stroke-linecap="round"/><ellipse cx="32" cy="22" rx="27" ry="7" transform="rotate(-12 32 22)" fill="#e8b630" stroke="#a97c10" stroke-width="2"/><ellipse cx="32" cy="22" rx="17" ry="3.5" transform="rotate(-12 32 22)" fill="none" stroke="#f6d86a" stroke-width="1.5"/><ellipse cx="32" cy="21.5" rx="5" ry="3" transform="rotate(-12 32 21.5)" fill="#c9951c" stroke="#a97c10" stroke-width="1.5"/><path d="M8 10l6 4M56 8l-6 4M32 2v6" stroke="#e8b630" stroke-width="2.5" stroke-linecap="round"/></svg>', buzzer: '<svg viewBox="0 0 64 64" width="44" height="44"><ellipse cx="32" cy="50" rx="27" ry="9" fill="#3a3a3a"/><rect x="5" y="40" width="54" height="10" fill="#4a4a4a"/><ellipse cx="32" cy="40" rx="27" ry="9" fill="#666"/><ellipse cx="32" cy="37" rx="19" ry="6" fill="#8a1616"/><path d="M13 37c0-16 38-16 38 0z" fill="#e53935"/><ellipse cx="32" cy="37" rx="19" ry="6" fill="#e53935"/><path d="M20 30c4-6 14-8 22-3" stroke="#ff9d97" stroke-width="3" fill="none" stroke-linecap="round"/></svg>', gong: '<svg viewBox="0 0 64 64" width="44" height="44"><path d="M5 60V6h54v54" stroke="#6b3f1d" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="3" width="60" height="6" rx="2" fill="#8a5428"/><path d="M26 9l-4 12M38 9l4 12" stroke="#444" stroke-width="1.8"/><circle cx="32" cy="36" r="19" fill="#c8922a" stroke="#8a5f12" stroke-width="2.5"/><circle cx="32" cy="36" r="14" fill="none" stroke="#e8bd5a" stroke-width="1.8"/><circle cx="32" cy="36" r="8" fill="#e0aa3c" stroke="#b07d1c" stroke-width="1.5"/><circle cx="32" cy="36" r="3" fill="#8a5f12"/></svg>' };
-const SND = [['applaus', '👏', 'Applaus'], ['airhorn', '📣', 'Air Horn'], ['peitsche', '🪢', 'Peitsche'], ['tuerklingel', '🔔', 'Türklingel'], ['ziege', '🐐', 'Ziege'], ['hahn', '🐓', 'Hahn'], ['badumtss', 'cymbal', 'Ba-dum-tss'], ['trommelwirbel', '🥁', 'Trommelwirbel'], ['kassa', '💰', 'Kassa'], ['sadtrombone', '😢', 'Sad Trombone'], ['gong', 'gong', 'Gong'], ['buzzer', 'buzzer', 'Buzzer']];
+const SND_SVG = { whip: '<svg viewBox="0 0 64 64" width="44" height="44"><rect x="6" y="40" width="9" height="20" rx="4" transform="rotate(35 10 50)" fill="#6b3f1d" stroke="#3e2410" stroke-width="1.5"/><path d="M8 44l9 9" stroke="#c8922a" stroke-width="2.5"/><path d="M17 42C28 28 40 40 46 24c3-8-3-14-10-12" fill="none" stroke="#3a2a1a" stroke-width="3.2" stroke-linecap="round"/><path d="M36 12l5-6M36 12l-6-3M36 12l7 1" stroke="#3a2a1a" stroke-width="2" stroke-linecap="round"/><path d="M50 8l4-4M54 16l6-1M52 24l6 3" stroke="#e8b630" stroke-width="2.5" stroke-linecap="round"/></svg>', cymbal: '<svg viewBox="0 0 64 64" width="44" height="44"><path d="M32 30v28M24 58h16" stroke="#555" stroke-width="3" stroke-linecap="round"/><ellipse cx="32" cy="22" rx="27" ry="7" transform="rotate(-12 32 22)" fill="#e8b630" stroke="#a97c10" stroke-width="2"/><ellipse cx="32" cy="22" rx="17" ry="3.5" transform="rotate(-12 32 22)" fill="none" stroke="#f6d86a" stroke-width="1.5"/><ellipse cx="32" cy="21.5" rx="5" ry="3" transform="rotate(-12 32 21.5)" fill="#c9951c" stroke="#a97c10" stroke-width="1.5"/><path d="M8 10l6 4M56 8l-6 4M32 2v6" stroke="#e8b630" stroke-width="2.5" stroke-linecap="round"/></svg>', buzzer: '<svg viewBox="0 0 64 64" width="44" height="44"><ellipse cx="32" cy="50" rx="27" ry="9" fill="#3a3a3a"/><rect x="5" y="40" width="54" height="10" fill="#4a4a4a"/><ellipse cx="32" cy="40" rx="27" ry="9" fill="#666"/><ellipse cx="32" cy="37" rx="19" ry="6" fill="#8a1616"/><path d="M13 37c0-16 38-16 38 0z" fill="#e53935"/><ellipse cx="32" cy="37" rx="19" ry="6" fill="#e53935"/><path d="M20 30c4-6 14-8 22-3" stroke="#ff9d97" stroke-width="3" fill="none" stroke-linecap="round"/></svg>', gong: '<svg viewBox="0 0 64 64" width="44" height="44"><path d="M5 60V6h54v54" stroke="#6b3f1d" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="3" width="60" height="6" rx="2" fill="#8a5428"/><path d="M26 9l-4 12M38 9l4 12" stroke="#444" stroke-width="1.8"/><circle cx="32" cy="36" r="19" fill="#c8922a" stroke="#8a5f12" stroke-width="2.5"/><circle cx="32" cy="36" r="14" fill="none" stroke="#e8bd5a" stroke-width="1.8"/><circle cx="32" cy="36" r="8" fill="#e0aa3c" stroke="#b07d1c" stroke-width="1.5"/><circle cx="32" cy="36" r="3" fill="#8a5f12"/></svg>' };
+const SND = [['applaus', '👏', 'Applaus'], ['airhorn', '📣', 'Air Horn'], ['peitsche', 'whip', 'Peitsche'], ['tuerklingel', '🔔', 'Türklingel'], ['ziege', '🐐', 'Ziege'], ['hahn', '🐓', 'Hahn'], ['badumtss', 'cymbal', 'Ba-dum-tss'], ['trommelwirbel', '🥁', 'Trommelwirbel'], ['kassa', '💰', 'Kassa'], ['sadtrombone', '😢', 'Sad Trombone'], ['gong', 'gong', 'Gong'], ['buzzer', 'buzzer', 'Buzzer']];
 const _sb = {}; let _sndNow = null;
 async function sndBuf(a, k) {
   if (_sb[k]) return _sb[k];
@@ -802,3 +812,122 @@ Object.assign(actions, {
 });
 
 Object.assign(actions, { goBack: t => goBack(t) });
+
+/* ---- Klug und Fit: Eingabehilfe zum Abtippen (alphabetisch, je Messwert eine Liste) ---- */
+const KFH = [['bmi_h', 'Größe (cm)'], ['bmi_w', 'Gewicht (kg)'], ['kf_20', '20-m-Sprint'], ['kf_sw', 'Standweitsprung'], ['kf_kz', 'Klimmzüge'], ['kf_bum', 'Bumerang-Lauf'], ['kf_lauf', '8-Min-Lauf']];
+function kfhVal(c, s, k) {
+  const sms = sem() ? [sem()] : [2, 1];
+  for (const sm of sms) {
+    const sp = S(c, sm);
+    if (k === 'bmi_h' || k === 'bmi_w') { const o = sp.bmi[s.id] || {}, v = k === 'bmi_h' ? o.h : o.w; if (v != null && String(v).trim() !== '') return String(v); continue; }
+    const d = discOf(k), b = rawBest(d, (sp.res[s.id] || {})[k]); if (b != null) return String(b);
+  }
+  return '';
+}
+function KfHelp(c) {
+  const sts = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
+  return `${topBar('Abtipphilfe Klug und Fit', c.name + (sem() ? ' · ' + sem() + '. Semester' : ' · Jahr (bester Wert)'), `c/${c.id}/sport`)}<main>
+  <p class="muted small">Alphabetisch nach Nachname. Pro Messwert eine Liste. „Kopieren“ legt nur die Werte (eine Zeile je Person, leer = kein Wert) in die Zwischenablage.</p>
+  <button class="btn" style="width:100%;margin-bottom:10px" ${A('kfhXlsx', c.id)}>Als Excel-Liste erstellen</button>
+  ${KFH.map(([k, l]) => `<div class="card kfh"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${l}</h3><button class="btn sec" style="padding:6px 12px" ${A('kfhCopy', { k, c: c.id })}>Kopieren</button></div>${sts.map(s => { const v = kfhVal(c, s, k); return `<div class="kfr"><span>${esc(s.n)}</span><b>${v ? esc(v) : '–'}</b></div>`; }).join('')}</div>`).join('')}</main>`;
+}
+Object.assign(actions, {
+  kfhXlsx: async cid => {
+    const c = cls(cid); if (!c) return; const sts = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
+    try { await loadScript('exceljs.min.js'); } catch (e) { return toast('Excel-Baustein konnte nicht geladen werden'); }
+    _pre = ''; const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox';
+    mkSheet(wb, { name: 'Klug und Fit', title: `Klug und Fit · ${c.name}${sem() ? ' · ' + sem() + '. Semester' : ''}`, headers: ['Name', 'Geburtsdatum', ...KFH.map(x => x[1])], widths: [28, 14, ...KFH.map(() => 14)],
+      rows: sts.map(s => [s.n, s.b ? fmtDate(s.b) : '', ...KFH.map(([k]) => { const v = kfhVal(c, s, k); const n = num(v); return n != null ? n : v; })]) });
+    await shareFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Klug und Fit ${c.name}.xlsx`);
+  },
+  kfhCopy: async ({ k, c: cid }) => {
+    const c = cls(cid); if (!c) return; const sts = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
+    const txt = sts.map(s => kfhVal(c, s, k)).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Werte kopiert'); } catch (e) { toast('Kopieren nicht möglich'); }
+  }
+});
+
+try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { }
+
+/* ---- Würfel & Münze ---- */
+function DiceCoin(c) {
+  const r = ui.dc = ui.dc || { mode: 'coin', n: 1, sides: 6, cnt: { K: 0, Z: 0 }, last: null };
+  const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const face = v => r.sides === 6 && v ? `<div class="die">${Array.from({ length: 9 }, (_, i) => `<i class="${pips[v].includes(i) ? 'p' : ''}"></i>`).join('')}</div>` : `<div class="die dn">${v || '?'}</div>`;
+  let main;
+  if (r.mode === 'coin') main = `<div class="coin ${r.last === 'Z' ? 'z' : ''}" id="coin" ${A('coinGo')}><span>${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : '?'}</span></div><button class="rbtn" ${A('coinGo')}>WERFEN</button><p class="muted">Kopf ${r.cnt.K} · Zahl ${r.cnt.Z}</p>${r.cnt.K + r.cnt.Z ? `<button class="btn sec" ${A('dcReset')}>Zähler zurücksetzen</button>` : ''}`;
+  else main = `<div class="dice" id="dice">${(r.vals || Array(r.n).fill(0)).map(face).join('')}</div><button class="rbtn" ${A('diceGo')}>WÜRFELN</button>${r.vals && r.n > 1 ? `<p class="muted">Summe: <b>${r.vals.reduce((a, b) => a + b, 0)}</b></p>` : ''}${chips([[1, '1 Würfel'], [2, '2 Würfel'], [3, '3 Würfel'], [4, '4 Würfel']], r.n, 'dcN')}${chips([[6, 'W6'], [12, 'W12'], [20, 'W20']], r.sides, 'dcS')}`;
+  return `${topBar('Würfel & Münze', c.name, `c/${c.id}`)}<main style="align-items:center">${chips([['coin', 'Münze'], ['dice', 'Würfel']], r.mode, 'dcMode')}${main}</main>`;
+}
+const dcBuzz = n => { try { navigator.vibrate && navigator.vibrate(n); } catch (e) { } };
+Object.assign(actions, {
+  dcMode: ({ v }) => { ui.dc.mode = v; ui.dc.last = null; ui.dc.vals = null; render(); },
+  dcN: ({ v }) => { ui.dc.n = +v; ui.dc.vals = null; render(); },
+  dcS: ({ v }) => { ui.dc.sides = +v; ui.dc.vals = null; render(); },
+  dcReset: () => { ui.dc.cnt = { K: 0, Z: 0 }; render(); },
+  coinGo: () => {
+    const r = ui.dc, el = document.getElementById('coin'); if (!el || r.busy) return; r.busy = true; dcBuzz(30);
+    const res = Math.random() < .5 ? 'K' : 'Z'; el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); el.firstChild.textContent = '';
+    setTimeout(() => { r.busy = false; r.last = res; r.cnt[res]++; dcBuzz(60); render(); }, 900);
+  },
+  diceGo: () => {
+    const r = ui.dc, el = document.getElementById('dice'); if (!el || r.busy) return; r.busy = true; dcBuzz(40);
+    const roll = () => Array.from({ length: r.n }, () => 1 + Math.floor(Math.random() * r.sides)), fin = roll(); let k = 0;
+    el.classList.add('shake');
+    const iv = setInterval(() => { r.vals = roll(); el.innerHTML = r.vals.map(v => r.sides === 6 ? `<div class="die">${Array.from({ length: 9 }, (_, i) => `<i class="${({ 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] })[v].includes(i) ? 'p' : ''}"></i>`).join('')}</div>` : `<div class="die dn">${v}</div>`).join(''); if (++k > 9) { clearInterval(iv); r.vals = fin; r.busy = false; dcBuzz(60); render(); } }, 80);
+  }
+});
+
+/* ---- Sitzplan (für die Fächer außer Sport) ---- */
+function seatInit(c) {
+  const s = c.seat = c.seat || { rows: 5, cols: 6, gap: 2, pl: [] };
+  const n = s.rows * s.cols; s.pl = s.pl.slice(0, n); while (s.pl.length < n) s.pl.push(null);
+  const ids = new Set(c.st.map(x => x.id)); s.pl = s.pl.map(x => ids.has(x) ? x : null);
+  const seen = new Set(); s.pl = s.pl.map(x => { if (x && seen.has(x)) return null; if (x) seen.add(x); return x; });
+  return s;
+}
+const seatNm = n => { const p = String(n).trim().split(/\s+/); return `${esc(p[0])}${p.length > 1 ? '<br>' + esc(p.slice(1).join(' ')) : ''}`; };
+function seatGrid(c, s, sel) {
+  const st = id => c.st.find(x => x.id === id);
+  const cells = [];
+  for (let r = 0; r < s.rows; r++) for (let k = 0; k < s.cols; k++) {
+    const i = r * s.cols + k, id = s.pl[i], x = id && st(id), gap = s.gap && k > 0 && k % s.gap === 0;
+    cells.push(`<div class="seat ${x ? 'f' : ''} ${sel && sel.t === 's' && sel.i === i ? 'sel' : ''} ${x && x.s === 'W' ? 'w' : ''}" style="${gap ? 'margin-left:14px' : ''}" ${A('seatTap', i)}>${x ? seatNm(x.n) : ''}</div>`);
+  }
+  return `<div class="seatgrid" style="grid-template-columns:repeat(${s.cols},minmax(0,1fr))">${cells.join('')}</div>`;
+}
+function Seat(c) {
+  const s = seatInit(c), sel = ui.seatSel, placed = new Set(s.pl.filter(Boolean)), rest = c.st.filter(x => !placed.has(x.id)).sort((a, b) => a.n.localeCompare(b.n, 'de'));
+  return `${topBar('Sitzplan', c.name, `c/${c.id}`)}<main>
+    <div class="card seatset"><label>Reihen <input type="number" inputmode="numeric" min="1" max="12" data-seat="rows" value="${s.rows}"></label><label>Plätze je Reihe <input type="number" inputmode="numeric" min="1" max="12" data-seat="cols" value="${s.cols}"></label>
+    <label>Gang nach jeder <select data-seat="gap">${[[0, 'kein Gang'], [2, '2. Spalte'], [3, '3. Spalte'], [4, '4. Spalte']].map(([v, l]) => `<option value="${v}" ${s.gap === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <div class="row"><button class="btn" ${A('seatRand')}>Zufällig verteilen</button><button class="btn sec" ${A('seatAbc')}>Alphabetisch</button></div>
+    <div class="board">Tafel / Lehrer:in</div>
+    ${seatGrid(c, s, sel)}
+    <p class="muted small">Platz antippen, dann einen zweiten Platz antippen: die beiden tauschen. Oder zuerst eine Person aus der Liste unten antippen und dann den Platz.</p>
+    ${rest.length ? `<h3>Noch ohne Platz</h3><div class="seatrest">${rest.map(x => `<button class="chip ${sel && sel.t === 'p' && sel.id === x.id ? 'on' : ''}" ${A('seatPick', x.id)}>${esc(x.n)}</button>`).join('')}</div>` : ''}
+    <div class="row"><button class="btn sec" ${A('seatClear')}>Leeren</button><button class="btn sec" ${A('seatPrint')}>Drucken</button></div></main>`;
+}
+Object.assign(actions, {
+  seatTap: i => { const c = curClass(), s = seatInit(c), sel = ui.seatSel;
+    if (sel && sel.t === 'p') { const o = s.pl.indexOf(sel.id); if (o >= 0) s.pl[o] = null; s.pl[i] = sel.id; ui.seatSel = null; }
+    else if (sel && sel.t === 's') { if (sel.i !== i) { const t = s.pl[i]; s.pl[i] = s.pl[sel.i]; s.pl[sel.i] = t; } ui.seatSel = null; }
+    else ui.seatSel = s.pl[i] ? { t: 's', i } : null;
+    save(); render(); },
+  seatPick: id => { ui.seatSel = ui.seatSel && ui.seatSel.id === id ? null : { t: 'p', id }; render(); },
+  seatRand: () => { const c = curClass(), s = seatInit(c), slots = shuf(s.pl.map((_, i) => i)), ids = shuf(c.st.map(x => x.id)); s.pl = s.pl.map(() => null); ids.slice(0, slots.length).forEach((id, k) => { s.pl[slots[k]] = id; }); ui.seatSel = null; save(); render(); },
+  seatAbc: () => { const c = curClass(), s = seatInit(c), ids = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de')).map(x => x.id); s.pl = s.pl.map((_, i) => ids[i] || null); ui.seatSel = null; save(); render(); },
+  seatClear: () => { const c = curClass(), s = seatInit(c); s.pl = s.pl.map(() => null); ui.seatSel = null; save(); render(); },
+  seatPrint: () => { const c = curClass(), s = seatInit(c), st = id => c.st.find(x => x.id === id);
+    let t = '<table style="width:100%;border-collapse:separate;border-spacing:8px"><tr>'; t = `<h2 style="text-align:center">Sitzplan ${esc(c.name)}</h2><div style="text-align:center;border:2px solid #333;padding:6px;margin:0 auto 12px;width:40%">Tafel</div>` + t.slice(t.indexOf('<table'));
+    for (let r = 0; r < s.rows; r++) { if (r) t += '<tr>'; for (let k = 0; k < s.cols; k++) { const x = st(s.pl[r * s.cols + k]), gap = s.gap && k > 0 && k % s.gap === 0; t += `<td style="border:1.5px solid #333;border-radius:6px;height:64px;text-align:center;font-size:13px;${gap ? 'border-left-width:1.5px;' : ''}">${x ? seatNm(x.n) : ''}</td>${s.gap && (k + 1) % s.gap === 0 && k + 1 < s.cols ? '<td style="width:20px"></td>' : ''}`; } t += '</tr>'; }
+    t += '</table>'; wkPrint(t, true); }
+});
+document.addEventListener('change', e => {
+  const el = e.target.closest && e.target.closest('[data-seat]'); if (!el) return; const c = curClass(); if (!c) return; const s = seatInit(c), k = el.dataset.seat, v = Math.max(k === 'gap' ? 0 : 1, Math.min(12, Math.round(+el.value) || 0));
+  if (k === 'gap') s.gap = v; else {
+    const old = { rows: s.rows, cols: s.cols, pl: s.pl.slice() }; s.rows = k === 'rows' ? v : s.rows; s.cols = k === 'cols' ? v : s.cols; s.pl = Array(s.rows * s.cols).fill(null);
+    for (let r = 0; r < Math.min(old.rows, s.rows); r++) for (let q = 0; q < Math.min(old.cols, s.cols); q++) s.pl[r * s.cols + q] = old.pl[r * old.cols + q];
+  }
+  ui.seatSel = null; save(); render();
+});

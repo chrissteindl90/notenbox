@@ -19,9 +19,7 @@ const WK_TPL = [
     ['Gruppenphase + Endrunde', { kind: 'tour', cfg: { sys: 'grp', groups: 2, adv: 2, fin: 'ko', place: 'p3' } }]
   ]],
   ['Leichtathletik', [
-    ['Bundesjugendspiele Wettbewerb', { kind: 'wb' }],
-    ['Schulischer 5-Kampf', { kind: 'k5' }],
-    ['Jedermanns-10-Kampf', { kind: 'j10' }]
+    ['Leichtathletik-Bewerb', { la: 1 }]
   ]]
 ];
 function wkNewObj(kind, cfg) {
@@ -29,7 +27,7 @@ function wkNewObj(kind, cfg) {
   if (kind === 'tour') { t.mode = 'single'; t.teamNames = ''; t.cfg = Object.assign({ sys: 'ko', place: 'none', groups: 2, adv: 2, fin: 'ko', rr2: false, gfReset: true, pts: [3, 1, 0] }, cfg || {}); t.ent = []; t.matches = []; t.started = false; }
   else if (kind === 'wb') t.cfg = { spM: 'Zeit', auM: 'Zeit', jM: 'best', wM: 'best' };
   else if (kind === 'k5') t.cfg = { lap: 230 };
-  else if (kind === 'j10') t.cfg = { hand: 1, af: 1 };
+  else if (kind === 'j10') t.cfg = { af: 1 };
   else t.cfg = {};
   t.title = ({ tour: 'Turnier', bjs: 'Bundesjugendspiele', wb: 'BJS Wettbewerb', k5: 'Schulischer 5-Kampf', j10: 'Jedermanns-10-Kampf' })[kind];
   return t;
@@ -83,7 +81,7 @@ function WkSetup(t) {
     ${t.mode === 'teams' ? `<p class="muted small">Ein Teamname pro Zeile.</p><textarea data-wk="teamNames" rows="6" style="width:100%">${esc(t.teamNames)}</textarea>` : ''}`;
   }
   if (t.kind === 'wb') opt = `<h3>Sprint</h3>${chips([['Zeit', 'Zeit (kleiner = besser)'], ['Punkte', 'Punkte']], c.spM, 'wkCfg', { k: 'spM', t: t.id })}<h3>Ausdauer</h3>${chips([['Zeit', 'Zeit'], ['Punkte', 'Punkte']], c.auM, 'wkCfg', { k: 'auM', t: t.id })}<h3>Sprung</h3>${chips([['best', 'Bester Versuch'], ['best3', '3 Beste (Summe)']], c.jM, 'wkCfg', { k: 'jM', t: t.id })}<h3>Wurf / Stoß</h3>${chips([['best', 'Bester Versuch'], ['best3', '3 Beste (Summe)']], c.wM, 'wkCfg', { k: 'wM', t: t.id })}`;
-  if (t.kind === 'j10') opt = `<h3>Altersfaktoren</h3>${chips([[1, 'Mit Altersfaktoren'], [0, 'Ohne (reine Leistung)']], (c.af === 0 || c.af === false) ? 0 : 1, 'wkCfg', { k: 'af', t: t.id })}<h3>Zeitmessung</h3>${chips([[1, 'Handstoppung (+0,24 s / +0,14 s)'], [0, 'Elektronisch']], c.hand ? 1 : 0, 'wkCfg', { k: 'hand', t: t.id })}`;
+  if (t.kind === 'j10') opt = `<h3>Altersfaktoren</h3>${chips([[1, 'Mit Altersfaktoren'], [0, 'Ohne (reine Leistung)']], (c.af === 0 || c.af === false) ? 0 : 1, 'wkCfg', { k: 'af', t: t.id })}`;
   if (t.kind === 'k5') opt = `<h3>Rundenlänge Cooper-Test (m)</h3><input data-wk="lap" type="number" value="${c.lap}" style="width:100%">`;
   const noPeople = (tour && t.mode === 'teams');
   return `${topBar('Einrichten', t.title, 'wk/' + t.id, 1)}<main>
@@ -410,7 +408,7 @@ const J10_K = { // [a,b,c,typ] typ: r=Lauf (s), j=Sprung (cm), w=Wurf (m)
 // Altersfaktoren je Spalte 35/U18, 40, 45/U16, 50, 55/U14, 60, 65, 70, 75, 80
 const J10_AF = {
   M: { s100: [.9999, .9668, .9345, .9031, .8726, .8429, .8139, .7858, .7584, .7317], s400: [.9824, .9513, .9208, .8909, .8616, .8329, .8047, .777, .744, .697], m1500: [.9849, .9532, .9206, .8871, .8527, .8174, .7814, .7446, .707, .6651], hue: [.9957, .9609, .9244, .9662, .923, .9457, .8958, 1.0788, 1.0111, .9392], weit: [1.0385, 1.0972, 1.1608, 1.2299, 1.3051, 1.3876, 1.4783, 1.5787, 1.6917, 1.8448], hoch: [1.0136, 1.0631, 1.1159, 1.1724, 1.233, 1.2981, 1.3683, 1.4442, 1.5267, 1.6166], stab: [1.0129, 1.0708, 1.1351, 1.207, 1.2881, 1.38, 1.4854, 1.6073, 1.7502, 1.9199], kugel: [1.0462, 1.1125, 1.1867, 1.1551, 1.242, 1.2252, 1.3317, 1.3036, 1.4385, 1.3885], disk: [1, 1.0187, 1.0856, 1.0078, 1.0873, .9653, 1.059, 1.1746, 1.3205, 1.5103], speer: [1.0438, 1.1218, 1.211, 1.2293, 1.3425, 1.3675, 1.5184, 1.5566, 1.7731, 1.8402] },
-  W: { s100: [1, .981, .9441, .908, .8726, .8379, .8038, .7705, .7377, .704], s400: [.9783, .9441, .9084, .8711, .8324, .7924, .751, .7084, .6647, .6148], m1500: [.9812, .9441, .9069, .8697, .8324, .7951, .7576, .7202, .6812, .6316], hue: [.9932, 1.1368, 1.0971, 1.0597, 1.0188, .9774, .9355, .8862, .8249, .7515], weit: [1.0323, 1.0905, 1.1537, 1.2226, 1.2982, 1.3814, 1.4736, 1.5764, 1.6928, 1.8499], hoch: [1.0205, 1.0715, 1.1255, 1.1826, 1.243, 1.3071, 1.3751, 1.4473, 1.5242, 1.6061], stab: [1.0024, 1.0637, 1.1306, 1.2037, 1.284, 1.3728, 1.4715, 1.5819, 1.7128, 1.8944], kugel: [1.0368, 1.1164, 1.2062, 1.133, 1.2347, 1.3534, 1.4938, 1.6631, 1.5282, 1.7433], disk: [1, 1.0733, 1.1772, 1.2949, 1.43, 1.5873, 1.7735, 1.9985, 1.9717, 2.2786], speer: [1.0236, 1.1298, 1.2495, 1.265, 1.4077, 1.5732, 1.768, 2.0006, 2.0428, 2.3589] }
+  W: { s100: [1, .981, .9441, .908, .8726, .8379, .8038, .7705, .7377, .704], s400: [.9783, .9441, .9084, .8711, .8324, .7924, .751, .7084, .6647, .6148], m1500: [.9812, .9441, .9069, .8697, .8324, .7951, .7576, .7202, .6812, .6316], hue: [.9932, .9508, .9111, .8737, .8328, .7914, .7495, .7002, .6389, .5655], weit: [1.0323, 1.0905, 1.1537, 1.2226, 1.2982, 1.3814, 1.4736, 1.5764, 1.6928, 1.8499], hoch: [1.0205, 1.0715, 1.1255, 1.1826, 1.243, 1.3071, 1.3751, 1.4473, 1.5242, 1.6061], stab: [1.0024, 1.0637, 1.1306, 1.2037, 1.284, 1.3728, 1.4715, 1.5819, 1.7128, 1.8944], kugel: [1.0368, 1.1164, 1.2062, 1.133, 1.2347, 1.3534, 1.4938, 1.6631, 1.5282, 1.7433], disk: [1, 1.0733, 1.1772, 1.2949, 1.43, 1.5873, 1.7735, 1.9985, 1.9717, 2.2786], speer: [1.0236, 1.1298, 1.2495, 1.265, 1.4077, 1.5732, 1.768, 2.0006, 2.0428, 2.3589] }
 };
 // Spalte je Alter: <=13 U14 (Sp. 55), 14/15 U16 (Sp. 45), 16/17 U18 (Sp. 35), 18-34 Faktor 1, ab 35 in 5er-Klassen
 const afOn = t => !(t.cfg.af === 0 || t.cfg.af === false);
@@ -420,7 +418,7 @@ function j10Calc(t, p, d) {
   d = d || {}; const sx = p.s === 'W' ? 'W' : 'M', col = j10Col(+p.age, afOn(t) ? 1 : 0), r = { tot: 0, any: false };
   J10_D.forEach(([k]) => {
     const [a, b, c, typ] = J10_K[sx][k], fa = col < 0 ? 1 : J10_AF[sx][k][col]; let v;
-    if (typ === 'r') { v = k === 'm1500' ? wkTime(d[k]) : wkNum(d[k]); if (v == null || v <= 0) { r[k] = 0; return; } if (k !== 'm1500' && t.cfg.hand) v += (k === 's400' ? .14 : .24); const M = v * fa; r[k] = M >= b ? 0 : wkPts(a * Math.pow(b - M, c)); }
+    if (typ === 'r') { v = k === 'm1500' ? wkTime(d[k]) : wkNum(d[k]); if (v == null || v <= 0) { r[k] = 0; return; } const M = v * fa; r[k] = M >= b ? 0 : wkPts(a * Math.pow(b - M, c)); }
     else { v = (k === 'hoch' || k === 'stab') ? wkNum(d[k]) : wkBest(d[k]); if (v == null || v <= 0) { r[k] = 0; return; } const M = (typ === 'j' ? v * 100 : v) * fa; r[k] = M <= b ? 0 : wkPts(a * Math.pow(M - b, c)); }
     r.tot += r[k];
   });
@@ -491,7 +489,7 @@ function WkLA(t) {
   if (tab === 'in') {
     body = `${chips(LA_DISC[t.kind].map(([k, l]) => [k, l]), disc, 'wkDisc', { t: t.id })}${chips([['A', 'Alle'], ['W', 'Mädchen'], ['M', 'Jungen']], sx, 'wkSex')}
       ${t.kind === 'k5' && disc === 'coop' ? `<p class="muted small">Rundenlänge ${t.cfg.lap} m (in „Einrichten“ änderbar). Runden ganz und Viertel getrennt auswählen.</p>` : ''}
-      ${t.kind === 'j10' ? '<p class="muted small">Läufe in Sekunden (1500 m als m:ss)' + (t.cfg.hand ? ', Handzeit wird automatisch korrigiert' : ', elektronische Zeit') + '. Weit/Kugel/Diskus/Speer: bis 3 Versuche in Metern. Hoch/Stab: beste übersprungene Höhe in Metern.</p>' : ''}
+      ${t.kind === 'j10' ? '<p class="muted small">Läufe in Sekunden (1500 m als m:ss). Weit/Kugel/Diskus/Speer: bis 3 Versuche in Metern. Hoch/Stab: beste übersprungene Höhe in Metern.</p>' : ''}
       ${t.kind === 'wb' ? '<p class="muted small">Der Rang wird nach Eingabe aller Teilnehmenden berechnet (links die Rangziffer).</p>' : ''}
       ${t.kind === 'bjs' && disc === 'wurf' ? '<p class="muted small">Wurfgerät je Alter automatisch (80-g-Ball, 200-g-Ball, Kugel). 13-Jährige: Gerät beim Namen tippen.</p>' : ''}
       <div class="lrs">${P.map(p => laRow(t, p, disc)).join('') || '<p class="muted">Noch keine Teilnehmenden.</p>'}</div>`;
@@ -562,7 +560,7 @@ const WK_HELP = {
   tour: '<p><b>Turnier</b>: Teilnehmende oder Teams wählen, System festlegen, „Auslosen und starten“. Alle werden zufällig in den Plan gelost.</p><p>Auf ein Spiel tippen, Ergebnis eintragen (Sieger wird erkannt) oder direkt den Sieger wählen. Der Plan füllt sich selbst weiter. Bei Gruppenspielen sind Unentschieden möglich.</p><p>Wird ein Ergebnis später geändert, werden davon abhängige Folgespiele zurückgesetzt.</p><p>„Drucken“ erzeugt den Turnierbaum zum Ausdrucken (auch als PDF speichern). „Beamer-Ansicht“ zeigt den Plan formatfüllend für Spiegelung auf einen Beamer.</p>',
   bjs: '<p><b>Bundesjugendspiele – Wettkampf (Punkte)</b>: Jede Person wird nach Geschlecht und Alter (Jahrgang) mit den Punktformeln der Bundesjugendspiele bewertet. Das Alter kommt aus der Klasse (1. Klasse = 10 Jahre) oder dem Geburtsdatum und lässt sich pro Person ändern.</p><p>Disziplinen: Sprint (50/75/100 m je nach Alter), Weitsprung, Wurf/Stoß (80-g-Ball, 200-g-Ball oder Kugel je nach Alter) und 800 m.</p><p>Eingabe: Sprint in Sekunden (z. B. 8,4), Weitsprung und Wurf in Metern (je 3 Versuche, der beste zählt), 800 m als m:ss (z. B. 3:02,4). „x“ oder leer = keine Wertung.</p><p>Gesamtpunkte = die 3 besten der 4 Disziplinen. Es gibt je eine Rangliste für Mädchen und Jungen und einen allgemeinen Rang. Urkunden werden nicht berechnet. Am Ausdruck („Eintragungsliste drucken“) können die Versuche vor Ort notiert werden.</p>',
   wb: '<p><b>Bundesjugendspiele – Wettbewerb (Platzierung)</b>: Gewertet wird nicht nach Punkten, sondern nach Platz innerhalb der Gruppe – Mädchen und Jungen getrennt.</p><p>Disziplinen: Sprint (Zeit oder Punkte), Weitsprung und Wurf/Stoß (je 3 Versuche; „Bester“ oder „3 Beste“ als Summe) und Ausdauer (Zeit oder Punkte). Zeiten: Sprint 12,7 · Ausdauer 3:02,4.</p><p>Pro Disziplin wird eine Rangziffer vergeben (Gleichstand = gleicher Rang). Die vier Rangziffern ergeben eine Summe – je kleiner, desto besser der Gesamtplatz. Gewertet wird erst, wenn alle vier Disziplinen eingetragen sind.</p><p>Es gibt eine Rangliste für Mädchen, eine für Jungen und zusätzlich einen allgemeinen Rang (alle zusammen, Ränge je Disziplin über alle Teilnehmenden).</p>',
-  j10: '<p><b>Jedermanns-10-Kampf</b>: 100 m, Weitsprung, Kugelstoßen, Hochsprung, 400 m (1. Tag) und Hürden, Diskus, Stabhochsprung, Speer, 1500 m (2. Tag). Punkte nach der internationalen Mehrkampftabelle, getrennt für Männer und Frauen.</p><p>Unter „Einrichten“ kannst du die Altersfaktoren ein- oder ausschalten (ohne: reine Leistung ohne Altersumrechnung). Das Alter (beim Namen antippen) bestimmt den Altersfaktor: Unter 14 → Faktor U14, 14/15 → U16, 16/17 → U18, 18–34 → Faktor 1, ab 35 in 5-Jahres-Klassen. Läufe werden mit dem Faktor multipliziert, Sprünge und Würfe ebenfalls – so sind Altersklassen vergleichbar. Fehlt das Alter, wird ohne Faktor gerechnet.</p><p>Handzeit: Bei Handstoppung werden 0,24 s (100 m, Hürden) bzw. 0,14 s (400 m) addiert (in „Einrichten“ abschaltbar). Hoch/Stab: beste übersprungene Höhe in Metern eintragen.</p><p><b>Regeln (3-Stunden-Zehnkampf)</b>: Weit, Kugel: max. 3 Versuche; Hoch Anfangshöhe ab 0,90 m, Steigerung 5 cm, Stab ab 1,20 m, Steigerung 20 cm, max. 6 Versuche, nach dem 3. Fehlversuch insgesamt Ausscheiden.</p><p><b>Gerätegewichte</b> (Mädchen 14/15 und Frauen 60+ wie Spalte 1; Frauen, Mädchen ab 18 und Jungen 14/15 wie „Frauen“) – Kugel: w 14/15 3 kg, w 16/17 3 kg, Frauen 4 kg, m 16/17 5 kg, m 18/19 6 kg, Männer 7,26 kg, M50 6 kg, M60 5 kg. Diskus: 0,75 / 1 / 1 / 1,5 / 1,75 / 2 / 1,5 / 1 kg (gleiche Reihenfolge). Speer: 400 / 500 / 600 / 600 / 700 / 800 / 700 / 600 g. Hürden (110 m): w 14/15 und Frauen 60+ 68 cm; w 16/17, Frauen, m 14/15 74 cm; m 16/17 84 cm; m 18/19 und Männer ab 20 91 cm; M50 84 cm; M60 76 cm.</p>',
+  j10: '<p><b>Jedermanns-10-Kampf</b>: 100 m, Weitsprung, Kugelstoßen, Hochsprung, 400 m (1. Tag) und Hürden, Diskus, Stabhochsprung, Speer, 1500 m (2. Tag). Punkte nach der internationalen Mehrkampftabelle, getrennt für Männer und Frauen.</p><p>Unter „Einrichten“ kannst du die Altersfaktoren ein- oder ausschalten (ohne: reine Leistung ohne Altersumrechnung). Das Alter (beim Namen antippen) bestimmt den Altersfaktor: Unter 14 → Faktor U14, 14/15 → U16, 16/17 → U18, 18–34 → Faktor 1, ab 35 in 5-Jahres-Klassen. Läufe werden mit dem Faktor multipliziert, Sprünge und Würfe ebenfalls – so sind Altersklassen vergleichbar. Fehlt das Alter, wird ohne Faktor gerechnet.</p><p>Hoch/Stab: beste übersprungene Höhe in Metern eintragen. Die Zeiten werden so gewertet, wie sie eingetragen werden (keine Korrektur für Handstoppung).</p><p><b>Regeln (3-Stunden-Zehnkampf)</b>: Weit, Kugel: max. 3 Versuche; Hoch Anfangshöhe ab 0,90 m, Steigerung 5 cm, Stab ab 1,20 m, Steigerung 20 cm, max. 6 Versuche, nach dem 3. Fehlversuch insgesamt Ausscheiden.</p><p><b>Gerätegewichte</b> (Mädchen 14/15 und Frauen 60+ wie Spalte 1; Frauen, Mädchen ab 18 und Jungen 14/15 wie „Frauen“) – Kugel: w 14/15 3 kg, w 16/17 3 kg, Frauen 4 kg, m 16/17 5 kg, m 18/19 6 kg, Männer 7,26 kg, M50 6 kg, M60 5 kg. Diskus: 0,75 / 1 / 1 / 1,5 / 1,75 / 2 / 1,5 / 1 kg (gleiche Reihenfolge). Speer: 400 / 500 / 600 / 600 / 700 / 800 / 700 / 600 g. Hürden (110 m): w 14/15 und Frauen 60+ 68 cm; w 16/17, Frauen, m 14/15 74 cm; m 16/17 84 cm; m 18/19 und Männer ab 20 91 cm; M50 84 cm; M60 76 cm.</p>',
   k5: '<p><b>Schulischer 5-Kampf</b>: Cooper-Test, Weitsprung, Schlagball, Kugelstoßen und 60-m-Sprint. Jede Disziplin bringt 1–300 Punkte, die Summe ergibt die Gesamtwertung.</p><p>Der Cooper-Test kann in Runden (ganze Runden und Viertelrunden zum Auswählen) oder direkt in Metern eingegeben werden. Die Rundenlänge (Standard 230 m) stellst du unter „Einrichten“ ein.</p><p>Die Punktetabelle gilt unabhängig von Alter und Geschlecht.</p>'
 };
 
@@ -583,7 +581,17 @@ Object.assign(actions, {
       ${tpl.length ? `<h3>Eigene Vorlagen</h3>${tpl.map(x => `<button class="arow" data-k="tpl|${x.id}"><span>${esc(x.name)}</span><b>›</b></button>`).join('')}` : ''}`, (e, ov) => {
       const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k;
       let o; if (k.startsWith('tpl|')) { const x = tpl.find(y => y.id === k.slice(4)); o = { kind: x.kind, cfg: x.cfg, title: x.name }; } else { const [h, i] = k.split('|'); o = WK_TPL.find(x => x[0] === h)[1][+i][1]; }
+      if (o.la) { ov.remove(); return actions.wkLaMenu(); }
       const t = wkNewObj(o.kind, o.cfg ? JSON.parse(JSON.stringify(o.cfg)) : null); if (o.title) t.title = o.title; wkL().push(t); wkSave(); ov.remove(); nav('wk/' + t.id + '/setup');
+    });
+  },
+  wkLaMenu: () => {
+    const L = [['wb', 'Bundesjugendspiele Wettbewerb', 'Platzierungen statt Punkte: Sprint, Weitsprung, Wurf/Stoß und Ausdauer. Pro Disziplin gibt es einen Rang, die Ränge werden addiert. Mädchen und Jungen getrennt, dazu ein allgemeiner Rang.'],
+      ['k5', 'Schulischer 5-Kampf', 'Cooper-Test, Weitsprung, Schlagball, Kugelstoßen und 60-m-Lauf. Punkte nach Tabelle, unabhängig von Alter und Geschlecht; die Rundenlänge ist einstellbar.'],
+      ['j10', 'Jedermanns-10-Kampf', 'Zehnkampf an zwei Tagen: 100 m, Weit, Kugel, Hoch, 400 m, Hürden, Diskus, Stab, Speer, 1500 m. Punkte nach der Mehrkampftabelle, wahlweise mit Altersfaktoren.']];
+    overlay(`<h2>Leichtathletik-Bewerb</h2>${L.map(([k, n, d]) => `<button class="arow" data-k="${k}" style="align-items:flex-start"><span><b>${n}</b><br><small class="muted">${d}</small></span><b>›</b></button>`).join('')}`, (e, ov) => {
+      const b = e.target.closest('[data-k]'); if (!b) return;
+      const t = wkNewObj(b.dataset.k, null); wkL().push(t); wkSave(); ov.remove(); nav('wk/' + t.id + '/setup');
     });
   },
   wkCfg: ({ v, k, t }) => { const x = wkT(t); if (k === 'gfReset' || k === 'rr2' || k === 'hand' || k === 'af') x.cfg[k] = !!+v; else x.cfg[k] = v; if (k === 'fin' && v === 'cross') x.cfg.groups = 2; if (k === 'sys' && v === 'grp') x.cfg.fin = x.cfg.fin || 'ko'; wkSave(); render(); },
