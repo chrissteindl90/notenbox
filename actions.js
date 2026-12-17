@@ -96,7 +96,7 @@ const actions = {
       preview: vals => {
         if (dd.special === 'jong') { const b = bestOf(dd, vals); return b == null ? '' : `Bester: ${b} · ${['', 'Bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(dd, c.jg, b)]}`; }
         const rb = rawBest(dd, vals); if (rb == null) return ''; const f = gradeOf(dd, c.jg, st.s, rb);
-        const pz = dd.pizza && num(rb) >= PIZZA[c.jg] * 230 ? ' · <b>🍕 Pizza!</b>' : ''; return `Bester Versuch: <b>${esc(rb)} ${esc(dd.u || '')}${esc(extraInfo(dd, rb))}</b>${pz}${f ? ` · Note ${f.g} · <b>${fmt(f.v)}</b>` : ' · (keine Werte für Note hinterlegt)'}`;
+        const pz = dd.pizza && num(rb) >= PIZZA[c.jg] * LAP().coop ? ' · <b>🍕 Pizza!</b>' : ''; return `Bester Versuch: <b>${esc(rb)} ${esc(dd.u || '')}${esc(extraInfo(dd, rb))}</b>${pz}${f ? ` · Note ${f.g} · <b>${fmt(f.v)}</b>` : ' · (keine Werte für Note hinterlegt)'}`;
       },
       onSave: vals => { sp.res[s] = sp.res[s] || {}; if (vals.length) { sp.res[s][d] = vals; stamp(c, sm, s, d); } else { delete sp.res[s][d]; unstamp(c, sm, s, d); } save(); }
     });
@@ -234,6 +234,8 @@ document.addEventListener('input', e => {
   if (t.dataset && t.dataset.bs) { const c = curClass(), sp = S(c, sem() || 1); const o = sp.bmi[t.dataset.bs] = sp.bmi[t.dataset.bs] || {}; o[t.dataset.f] = t.value; if (Object.values(o).every(v => !String(v).trim())) unstamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); else stamp(c, sem() || 1, t.dataset.bs, 'kf_bmi'); save(); const el = document.getElementById('bv-' + t.dataset.bs); if (el) el.innerHTML = bmiHtml(c, stud(c, t.dataset.bs), o); }
 });
 document.addEventListener('change', async e => {
+  const lp = e.target.closest && e.target.closest('[data-lap]');
+  if (lp) { const v = parseFloat(String(lp.value).replace(',', '.')); db.cfg.lap = Object.assign({}, db.cfg.lap); if (v > 0) db.cfg.lap[lp.dataset.lap] = v; else delete db.cfg.lap[lp.dataset.lap]; save(); render(); return; }
   const t = e.target;
   if (t.id === 'sysel') { db.ui.sy = t.value; save(); render(); }
   else if (t.id === 'fyear' && ui.form) ui.form.year = t.value;
@@ -443,7 +445,7 @@ function buildClassSheets(wb, c, pre) {
       else if (d.special === 'tur') { labels = [d.n, 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return [p || '', f ? r1(f.v) : '']; }; }
       else if (d.special === 'jong') { labels = [d.n + ' (Wdh.)', 'Note']; cells = s => { const b = bestOf(d, (sp.res[s.id] || {})[d.id]); return [b ?? '', b == null ? '' : r1(jongGr(d, c.jg, b))]; }; }
       else if (d.rate || d.pf) { labels = [d.n, 'Note']; cells = rc; }
-      else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * 230; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
+      else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * LAP().coop; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
       cols.push({ k: d.k, labels, cells, d });
     });
     const groups = [], headers = ['Name', 'M/W'], gradeIdx = []; let pos = 2;
@@ -517,7 +519,7 @@ const cpBeep = n => { for (let i = 0; i < n; i++) cpTone(1000, i * 0.35, 0.22, '
 const cpHorn = () => { cpTone(392, 0, 2.4, 'sawtooth', 0.5); cpTone(311, 0, 2.4, 'sawtooth', 0.4); try { navigator.vibrate && navigator.vibrate([600, 150, 600]); } catch (e) { } };
 const cpFmt = s => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const cpLeft = () => Math.max(0, Math.ceil((ui.cp.end - Date.now()) / 1000));
-const cpMeters = (cp, sid) => ((cp.laps[sid] || 0) + (cp.q[sid] || 0)) * 230;
+const cpMeters = (cp, sid) => ((cp.laps[sid] || 0) + (cp.q[sid] || 0)) * LAP().coop;
 function cpTick() {
   const cp = ui.cp; if (!cp || cp.phase !== 'run') { clearInterval(cpInt); cpInt = null; return; }
   const left = cpLeft(), el = document.getElementById('cpT'); if (el) el.textContent = cpFmt(left);
@@ -771,19 +773,32 @@ document.addEventListener('click', e => {
 });
 
 /* ---- Sounds ---- */
-const SND = [['applaus','👏','Applaus'],['jubel','🎉','Jubel'],['airhorn-dj','📯','Air Horn DJ'],['airhorn','📣','Air Horn'],['peitsche','🪢','Peitsche'],['tuerklingel','🔔','Türklingel'],['ziege','🐐','Ziege'],['hahn','🐓','Hahn'],['badumtss','🥁','Ba-dum-tss'],['trommelwirbel','🥁','Trommelwirbel'],['kassa','💰','Kassa'],['sadtrombone','😢','Sad Trombone'],['gong','🥇','Gong'],['buzzer','🚫','Buzzer']];
-const _snd = {}; let _sndNow = null;
+const SND_SVG = { cymbal: '<svg viewBox="0 0 64 64" width="44" height="44"><path d="M32 30v28M24 58h16" stroke="#555" stroke-width="3" stroke-linecap="round"/><ellipse cx="32" cy="22" rx="27" ry="7" transform="rotate(-12 32 22)" fill="#e8b630" stroke="#a97c10" stroke-width="2"/><ellipse cx="32" cy="22" rx="17" ry="3.5" transform="rotate(-12 32 22)" fill="none" stroke="#f6d86a" stroke-width="1.5"/><ellipse cx="32" cy="21.5" rx="5" ry="3" transform="rotate(-12 32 21.5)" fill="#c9951c" stroke="#a97c10" stroke-width="1.5"/><path d="M8 10l6 4M56 8l-6 4M32 2v6" stroke="#e8b630" stroke-width="2.5" stroke-linecap="round"/></svg>', buzzer: '<svg viewBox="0 0 64 64" width="44" height="44"><ellipse cx="32" cy="50" rx="27" ry="9" fill="#3a3a3a"/><rect x="5" y="40" width="54" height="10" fill="#4a4a4a"/><ellipse cx="32" cy="40" rx="27" ry="9" fill="#666"/><ellipse cx="32" cy="37" rx="19" ry="6" fill="#8a1616"/><path d="M13 37c0-16 38-16 38 0z" fill="#e53935"/><ellipse cx="32" cy="37" rx="19" ry="6" fill="#e53935"/><path d="M20 30c4-6 14-8 22-3" stroke="#ff9d97" stroke-width="3" fill="none" stroke-linecap="round"/></svg>', gong: '<svg viewBox="0 0 64 64" width="44" height="44"><path d="M5 60V6h54v54" stroke="#6b3f1d" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="3" width="60" height="6" rx="2" fill="#8a5428"/><path d="M26 9l-4 12M38 9l4 12" stroke="#444" stroke-width="1.8"/><circle cx="32" cy="36" r="19" fill="#c8922a" stroke="#8a5f12" stroke-width="2.5"/><circle cx="32" cy="36" r="14" fill="none" stroke="#e8bd5a" stroke-width="1.8"/><circle cx="32" cy="36" r="8" fill="#e0aa3c" stroke="#b07d1c" stroke-width="1.5"/><circle cx="32" cy="36" r="3" fill="#8a5f12"/></svg>' };
+const SND = [['applaus', '👏', 'Applaus'], ['airhorn', '📣', 'Air Horn'], ['peitsche', '🪢', 'Peitsche'], ['tuerklingel', '🔔', 'Türklingel'], ['ziege', '🐐', 'Ziege'], ['hahn', '🐓', 'Hahn'], ['badumtss', 'cymbal', 'Ba-dum-tss'], ['trommelwirbel', '🥁', 'Trommelwirbel'], ['kassa', '💰', 'Kassa'], ['sadtrombone', '😢', 'Sad Trombone'], ['gong', 'gong', 'Gong'], ['buzzer', 'buzzer', 'Buzzer']];
+const _sb = {}; let _sndNow = null;
+async function sndBuf(a, k) {
+  if (_sb[k]) return _sb[k];
+  const ab = await (await fetch('sounds/' + k + '.mp3')).arrayBuffer();
+  return _sb[k] = await new Promise((res, rej) => { const p = a.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+}
 function Sounds(c) {
-  return `${topBar('Sounds', c.name, `c/${c.id}`)}<main><div class="snd-grid">${SND.map(([k, e, l]) => `<button class="snd-b" id="sb-${k}" ${A('sndPlay', k)}><span class="snd-e">${e}</span><span class="snd-l">${l}</span></button>`).join('')}</div></main>`;
+  return `${topBar('Sounds', c.name, `c/${c.id}`)}<main><div class="snd-grid">${SND.map(([k, e, l]) => `<button class="snd-b" id="sb-${k}" ${A('sndPlay', k)}><span class="snd-e">${SND_SVG[e] || e}</span><span class="snd-l">${l}</span></button>`).join('')}</div></main>`;
 }
 function sndMark(k) { document.querySelectorAll('.snd-b').forEach(b => b.classList.toggle('on', k && b.id === 'sb-' + k)); }
 Object.assign(actions, {
-  sndPlay: k => {
-    if (_sndNow) { _sndNow.pause(); _sndNow.currentTime = 0; }
-    const au = _snd[k] || (_snd[k] = new Audio('sounds/' + k + '.mp3'));
-    _sndNow = au; au.currentTime = 0; sndMark(k);
-    au.onended = () => { if (_sndNow === au) sndMark(null); };
-    const pr = au.play(); if (pr && pr.catch) pr.catch(() => { toast('Ton konnte nicht abgespielt werden'); sndMark(null); });
+  sndPlay: async k => {
+    // Web Audio statt <audio>: nimmt keinen Audiofokus, laufende Musik anderer Apps läuft weiter und die Sounds mischen sich darüber
+    const a = cpCtx(); if (!a) return toast('Ton nicht verfügbar');
+    if (_sndNow) { try { _sndNow.stop(); } catch (e) { } _sndNow = null; }
+    sndMark(k);
+    try {
+      const buf = await sndBuf(a, k), src = a.createBufferSource(); src.buffer = buf; src.connect(a.destination);
+      if (_sndNow) { try { _sndNow.stop(); } catch (e) { } }
+      _sndNow = src; src.onended = () => { if (_sndNow === src) { _sndNow = null; sndMark(null); } };
+      src.start();
+    } catch (e) { toast('Ton konnte nicht abgespielt werden'); sndMark(null); }
   },
-  sndStop: () => { if (_sndNow) { _sndNow.pause(); _sndNow.currentTime = 0; } sndMark(null); }
+  sndStop: () => { if (_sndNow) { try { _sndNow.stop(); } catch (e) { } _sndNow = null; } sndMark(null); }
 });
+
+Object.assign(actions, { goBack: t => goBack(t) });

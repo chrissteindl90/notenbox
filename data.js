@@ -67,7 +67,7 @@ const DISCS = [
   { id: 'la_weit', k: 'la', n: 'Weitsprung', u: 'cm', t: { M: R('325 300 275 225', '350 325 300 250', '375 350 325 275', '400 375 350 300', '425 400 375 325', '450 425 400 350', '475 450 425 375', '475 450 425 375') } },
   { id: 'la_hoch', k: 'la', n: 'Hochsprung', u: 'cm', t: { M: R('105 100 95 85', '110 105 100 90', '115 110 105 95', '120 115 110 100', '130 120 115 110', '130 120 115 110', '140 130 120 115', '140 130 120 115') } },
   { id: 'la_drei', k: 'la', n: 'Dreisprung', u: 'cm', t: { M: R('x', 'x', '850 750 650 500', '875 775 675 525', '900 800 700 550', '925 825 725 575', '950 850 750 600', '950 850 750 600') } },
-  { id: 'la_schlag', k: 'la', n: 'Schlagball', u: 'm', t: { M: R('27.5 25 22.5 17.5', '30 27.5 25 20', '32.5 30 27.5 22.5', '35 32.5 30 25', '37.5 35 32.5 27.5', '40 37.5 35 30', '42.5 40 37.5 32.5', '42.5 40 37.5 32.5') } },
+  { id: 'la_schlag', k: 'la', n: 'Schlagball', u: 'm', info: c => (c === 2 ? 'Für die 2. Klasse wird ein Softball verwendet.' : ''), t: { M: R('27.5 25 22.5 17.5', '30 27.5 25 20', '32.5 30 27.5 22.5', '35 32.5 30 25', '37.5 35 32.5 27.5', '40 37.5 35 30', '42.5 40 37.5 32.5', '42.5 40 37.5 32.5') } },
   { id: 'la_kugel', k: 'la', n: 'Kugelstoßen', u: 'cm', info: c => (c >= 5 ? '5 kg' : '4 kg'), t: { M: R('x', 'x', '600 550 500 400', '700 650 600 500', '700 650 600 500', '700 650 600 500', '800 750 700 600', '800 750 700 600') } },
   { id: 'la_speer', k: 'la', n: 'Speerwurf', u: 'm', t: { M: R('x', 'x', 'x', 'x', '25 22 19 15', '25 22 19 15', '28 25 22 18', '28 25 22 18') } },
 
@@ -138,16 +138,31 @@ STATUS.gpb = STATUS.geo; STATUS.it = STATUS.geo;
 
 // Eingabearten (Strecke oder Runden)
 const MODES = {
-  kf_lauf: [{ l: 'Strecke (m)' }, { l: 'Runden,Hütchen', hint: 'z. B. 27,3 = 27 Runden + 3 Hütchen (Runde 60 m, Hütchen 10 m)', conv: s => { const p = s.split(','); const R = +p[0], H = p[1] ? +p[1] : 0; if (isNaN(R) || isNaN(H) || H > 5) return null; return R * 60 + H * 10; } }],
-  la_cooper: [{ l: 'Strecke (m)' }, { l: 'Runden (à 230 m)', hint: 'auch Viertelrunden: ¼ ½ ¾', conv: s => { const v = num(s); return v == null ? null : v * 230; }, extra: [['¼', ',25'], ['½', ',5'], ['¾', ',75']] }]
+  kf_lauf: [{ l: 'Strecke (m)' }, { l: 'Runden,Hütchen', get hint() { const L = LAP(); return `z. B. 27,3 = 27 Runden + 3 Hütchen (Runde ${L.kf} m, Hütchen ${L.hut} m)`; }, conv: s => { const L = LAP(), p = s.split(','); const R = +p[0], H = p[1] ? +p[1] : 0; if (isNaN(R) || isNaN(H) || H * L.hut >= L.kf) return null; return R * L.kf + H * L.hut; } }],
+  la_cooper: [{ l: 'Strecke (m)' }, { get l() { return `Runden (à ${LAP().coop} m)`; }, hint: 'auch Viertelrunden: ¼ ½ ¾', conv: s => { const v = num(s); return v == null ? null : v * LAP().coop; }, extra: [['¼', ',25'], ['½', ',5'], ['¾', ',75']] }]
 };
 const PIZZA = { 1: 12, 2: 12, 3: 12.5, 4: 12.5, 5: 13, 6: 13, 7: 13, 8: 13 }; // Runden à 230 m
+const LAPD = { coop: 230, kf: 60, hut: 10 };
+const LAP = () => { let o = {}; try { o = db.cfg.lap || {}; } catch (e) { } return { coop: +o.coop > 0 ? +o.coop : LAPD.coop, kf: +o.kf > 0 ? +o.kf : LAPD.kf, hut: +o.hut > 0 ? +o.hut : LAPD.hut }; };
+const QT = ['', ' + ¼', ' + ½', ' + ¾'];
+const lapsTxt = (qn) => Math.floor(qn / 4) + ' R.' + QT[qn % 4];
+const rTxt = n => String(Math.round(n * 100) / 100).replace('.', ',');
+// erreicht (abgerundet) bzw. nötig (aufgerundet) – Cooper in Viertelrunden, 8-Min-Lauf in Runden + Hütchen
 function extraInfo(d, raw) {
   const m = num(raw); if (m == null) return '';
-  if (d.id === 'kf_lauf') { const R = Math.floor(m / 60), H = Math.round((m - R * 60) / 10); return H >= 6 ? '' : ` (${R} R. + ${H} H.)`; }
-  if (d.id === 'la_cooper') return ` (${(m / 230).toFixed(2).replace('.', ',').replace(/0$/, '')} R.)`;
+  const L = LAP();
+  if (d.id === 'kf_lauf') { const Ht = Math.round(L.kf / L.hut), tot = Math.floor(m / L.hut + 1e-9), R = Math.floor(tot / Ht), H = tot % Ht; return ` (${R} R. + ${H} H.)`; }
+  if (d.id === 'la_cooper') return ` (${lapsTxt(Math.floor(m / L.coop * 4 + 1e-9))})`;
   return '';
 }
+function needInfo(d, raw) {
+  const m = num(raw); if (m == null) return '';
+  const L = LAP();
+  if (d.id === 'kf_lauf') { const Ht = Math.round(L.kf / L.hut), tot = Math.ceil(m / L.hut - 1e-9), R = Math.floor(tot / Ht), H = tot % Ht; return `${R} R.${H ? ' + ' + H + ' H.' : ''}`; }
+  if (d.id === 'la_cooper') return lapsTxt(Math.ceil(m / L.coop * 4 - 1e-9));
+  return '';
+}
+const pizzaTxt = jg => `Pizza ab ${rTxt(PIZZA[jg])} Runden (${Math.round(PIZZA[jg] * LAP().coop)}m)`;
 // BMI-Referenz (Kromeyer-Hauschild/AGA): [P10, P90, P97, P99,5] je Alter am Geburtstag
 const BMI_REF = {
   M: { 10: [14.6, 20.6, 23.4, 28.4], 11: [15.0, 21.5, 24.5, 30.1], 12: [15.4, 22.3, 25.5, 31.4], 13: [15.9, 23.0, 26.2, 32.1], 14: [16.5, 23.7, 26.9, 32.6], 15: [17.0, 24.4, 27.5, 33.0], 16: [17.6, 24.9, 28.0, 33.1], 17: [18.1, 25.5, 28.4, 33.2] },

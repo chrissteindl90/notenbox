@@ -14,17 +14,14 @@ const wkAgeOf = (c, s, year) => { if (s.b && /^\d{4}/.test(s.b)) return year - +
 /* ---------- Übersicht ---------- */
 const WK_TPL = [
   ['Turnier planen', [
-    ['K.o.-Turnier mit Spiel um Platz 3', { kind: 'tour', cfg: { sys: 'ko', place: 'p3' } }],
-    ['K.o.-Turnier, alle Plätze ausspielen', { kind: 'tour', cfg: { sys: 'ko', place: 'all' } }],
-    ['Double Elimination (Winners/Losers Bracket)', { kind: 'tour', cfg: { sys: 'de' } }],
-    ['Jeder gegen jeden (Liga)', { kind: 'tour', cfg: { sys: 'rr' } }],
-    ['Gruppenphase + K.o.-Runde', { kind: 'tour', cfg: { sys: 'grp', groups: 2, adv: 2, fin: 'ko', place: 'p3' } }],
-    ['2 Gruppen + Kreuzspiele', { kind: 'tour', cfg: { sys: 'grp', groups: 2, adv: 2, fin: 'cross', place: 'all' } }]
+    ['K.o.-Turnier', { kind: 'tour', cfg: { sys: 'ko', place: 'none' } }],
+    ['Jeder gegen jeden', { kind: 'tour', cfg: { sys: 'rr' } }],
+    ['Gruppenphase + Endrunde', { kind: 'tour', cfg: { sys: 'grp', groups: 2, adv: 2, fin: 'ko', place: 'p3' } }]
   ]],
   ['Leichtathletik', [
-    ['Bundesjugendspiele Wettbewerb (Platzierungen)', { kind: 'wb' }],
+    ['Bundesjugendspiele Wettbewerb', { kind: 'wb' }],
     ['Schulischer 5-Kampf', { kind: 'k5' }],
-    ['Jedermanns-10-Kampf (Altersfaktoren)', { kind: 'j10' }]
+    ['Jedermanns-10-Kampf', { kind: 'j10' }]
   ]]
 ];
 function wkNewObj(kind, cfg) {
@@ -32,14 +29,14 @@ function wkNewObj(kind, cfg) {
   if (kind === 'tour') { t.mode = 'single'; t.teamNames = ''; t.cfg = Object.assign({ sys: 'ko', place: 'none', groups: 2, adv: 2, fin: 'ko', rr2: false, gfReset: true, pts: [3, 1, 0] }, cfg || {}); t.ent = []; t.matches = []; t.started = false; }
   else if (kind === 'wb') t.cfg = { spM: 'Zeit', auM: 'Zeit', jM: 'best', wM: 'best' };
   else if (kind === 'k5') t.cfg = { lap: 230 };
-  else if (kind === 'j10') t.cfg = { hand: 1 };
+  else if (kind === 'j10') t.cfg = { hand: 1, af: 1 };
   else t.cfg = {};
   t.title = ({ tour: 'Turnier', bjs: 'Bundesjugendspiele', wb: 'BJS Wettbewerb', k5: 'Schulischer 5-Kampf', j10: 'Jedermanns-10-Kampf' })[kind];
   return t;
 }
 function WkHome() {
   const l = wkL().slice().sort((a, b) => b.created - a.created);
-  return `${topBar('Wettkämpfe', 'Tools', ui.wkBack || '')}<main>
+  return `${topBar('Wettkämpfe', 'Tools', ui.wkBack || '', 1)}<main>
     <button class="btn" ${A('wkNewMenu')}>+ Neuer Wettkampf</button>
     ${l.length ? l.map(t => `<button class="arow" ${A('nav', 'wk/' + t.id)}><span><b>${esc(t.title)}</b><br><small>${esc(wkKind[t.kind])} · ${t.kind === 'tour' ? (t.ent.length || t.people.length) + ' Teilnehmer' : t.people.length + ' Teilnehmende'} · ${fmtDate(t.date)}</small></span><b>›</b></button>`).join('') : '<p class="muted">Noch kein Wettkampf angelegt. Starte mit „Neuer Wettkampf“ – es gibt fertige Vorlagen.</p>'}
   </main>`;
@@ -72,7 +69,7 @@ function WkSetup(t) {
   const c = t.cfg || {}; const tour = t.kind === 'tour';
   let opt = '';
   if (tour) {
-    const sysC = [['ko', 'K.o. (Single Elimination)'], ['de', 'Double Elimination'], ['rr', 'Jeder gegen jeden'], ['grp', 'Gruppenphase + Endrunde']];
+    const sysC = [['ko', 'K.o.-Turnier'], ['de', 'Double Elimination'], ['rr', 'Jeder gegen jeden'], ['grp', 'Gruppenphase + Endrunde']];
     opt = `<h3>System</h3>${chips(sysC, c.sys, 'wkCfg', { k: 'sys', t: t.id })}
     ${c.sys === 'ko' ? `<h3>Platzierungsspiele</h3>${chips([['none', 'Keine'], ['p3', 'Spiel um Platz 3'], ['all', 'Alle Plätze ausspielen']], c.place, 'wkCfg', { k: 'place', t: t.id })}` : ''}
     ${c.sys === 'de' ? `<h3>Grand Final</h3>${chips([[1, 'mit Rückspiel (Reset)'], [0, 'nur ein Spiel']], c.gfReset ? 1 : 0, 'wkCfg', { k: 'gfReset', t: t.id })}` : ''}
@@ -86,10 +83,10 @@ function WkSetup(t) {
     ${t.mode === 'teams' ? `<p class="muted small">Ein Teamname pro Zeile.</p><textarea data-wk="teamNames" rows="6" style="width:100%">${esc(t.teamNames)}</textarea>` : ''}`;
   }
   if (t.kind === 'wb') opt = `<h3>Sprint</h3>${chips([['Zeit', 'Zeit (kleiner = besser)'], ['Punkte', 'Punkte']], c.spM, 'wkCfg', { k: 'spM', t: t.id })}<h3>Ausdauer</h3>${chips([['Zeit', 'Zeit'], ['Punkte', 'Punkte']], c.auM, 'wkCfg', { k: 'auM', t: t.id })}<h3>Sprung</h3>${chips([['best', 'Bester Versuch'], ['best3', '3 Beste (Summe)']], c.jM, 'wkCfg', { k: 'jM', t: t.id })}<h3>Wurf / Stoß</h3>${chips([['best', 'Bester Versuch'], ['best3', '3 Beste (Summe)']], c.wM, 'wkCfg', { k: 'wM', t: t.id })}`;
-  if (t.kind === 'j10') opt = `<h3>Zeitmessung</h3>${chips([[1, 'Handstoppung (+0,24 s / +0,14 s)'], [0, 'Elektronisch']], c.hand ? 1 : 0, 'wkCfg', { k: 'hand', t: t.id })}`;
+  if (t.kind === 'j10') opt = `<h3>Altersfaktoren</h3>${chips([[1, 'Mit Altersfaktoren'], [0, 'Ohne (reine Leistung)']], (c.af === 0 || c.af === false) ? 0 : 1, 'wkCfg', { k: 'af', t: t.id })}<h3>Zeitmessung</h3>${chips([[1, 'Handstoppung (+0,24 s / +0,14 s)'], [0, 'Elektronisch']], c.hand ? 1 : 0, 'wkCfg', { k: 'hand', t: t.id })}`;
   if (t.kind === 'k5') opt = `<h3>Rundenlänge Cooper-Test (m)</h3><input data-wk="lap" type="number" value="${c.lap}" style="width:100%">`;
   const noPeople = (tour && t.mode === 'teams');
-  return `${topBar('Einrichten', t.title, 'wk/' + t.id + (t.started || t.kind !== 'tour' ? '' : ''))}<main>
+  return `${topBar('Einrichten', t.title, 'wk/' + t.id, 1)}<main>
     <label>Überschrift <input data-wk="title" value="${esc(t.title)}"></label>
     <label>Datum <input data-wk="date" type="date" value="${t.date}"></label>
     ${opt}
@@ -298,7 +295,7 @@ function WkTour(t) {
   } else if (tab === 'tab') body = t.groups.map((_, gi) => wkTableHTML(t, gi)).join('');
   else if (tab === 'res') body = wkResultHTML(t);
   else body = `<p class="muted small">${t.ent.length} Teilnehmer${t.mode === 'pairs' ? ' (2er-Teams)' : ''}</p>` + t.ent.map(e => `<div class="arow"><span>${esc(e.n)}</span></div>`).join('');
-  return `${topBar(t.title, 'Turnier · ' + fmtDate(t.date), 'wk')}<main class="wk">
+  return `${topBar(t.title, 'Turnier · ' + fmtDate(t.date), 'wk', 1)}<main class="wk">
     <button class="btn sec" style="width:100%;margin-bottom:10px" ${A('wkOrg', t.id)}>Organisatorisches</button>
     ${chips(tabs, tab, 'wkTab', { t: t.id })}
     ${body}
@@ -416,10 +413,11 @@ const J10_AF = {
   W: { s100: [1, .981, .9441, .908, .8726, .8379, .8038, .7705, .7377, .704], s400: [.9783, .9441, .9084, .8711, .8324, .7924, .751, .7084, .6647, .6148], m1500: [.9812, .9441, .9069, .8697, .8324, .7951, .7576, .7202, .6812, .6316], hue: [.9932, 1.1368, 1.0971, 1.0597, 1.0188, .9774, .9355, .8862, .8249, .7515], weit: [1.0323, 1.0905, 1.1537, 1.2226, 1.2982, 1.3814, 1.4736, 1.5764, 1.6928, 1.8499], hoch: [1.0205, 1.0715, 1.1255, 1.1826, 1.243, 1.3071, 1.3751, 1.4473, 1.5242, 1.6061], stab: [1.0024, 1.0637, 1.1306, 1.2037, 1.284, 1.3728, 1.4715, 1.5819, 1.7128, 1.8944], kugel: [1.0368, 1.1164, 1.2062, 1.133, 1.2347, 1.3534, 1.4938, 1.6631, 1.5282, 1.7433], disk: [1, 1.0733, 1.1772, 1.2949, 1.43, 1.5873, 1.7735, 1.9985, 1.9717, 2.2786], speer: [1.0236, 1.1298, 1.2495, 1.265, 1.4077, 1.5732, 1.768, 2.0006, 2.0428, 2.3589] }
 };
 // Spalte je Alter: <=13 U14 (Sp. 55), 14/15 U16 (Sp. 45), 16/17 U18 (Sp. 35), 18-34 Faktor 1, ab 35 in 5er-Klassen
-function j10Col(age) { if (!age) return -1; if (age <= 13) return 4; if (age <= 15) return 2; if (age <= 17) return 0; if (age < 35) return -1; return Math.min(9, Math.floor((age - 35) / 5)); }
-function j10AK(p) { const a = +p.age || 0, sx = p.s === 'W' ? 'W' : 'M'; if (!a) return 'offen'; if (a <= 13) return 'U14'; if (a <= 15) return 'U16'; if (a <= 17) return 'U18'; if (a < 35) return sx === 'W' ? 'Frauen' : 'Männer'; return sx + Math.min(80, Math.floor(a / 5) * 5); }
+const afOn = t => !(t.cfg.af === 0 || t.cfg.af === false);
+function j10Col(age, on) { if (!age || on === 0) return -1; if (age <= 13) return 4; if (age <= 15) return 2; if (age <= 17) return 0; if (age < 35) return -1; return Math.min(9, Math.floor((age - 35) / 5)); }
+function j10AK(p, on) { const a = on === 0 ? 0 : (+p.age || 0), sx = p.s === 'W' ? 'W' : 'M'; if (!a) return on === 0 ? '–' : 'offen'; if (a <= 13) return 'U14'; if (a <= 15) return 'U16'; if (a <= 17) return 'U18'; if (a < 35) return sx === 'W' ? 'Frauen' : 'Männer'; return sx + Math.min(80, Math.floor(a / 5) * 5); }
 function j10Calc(t, p, d) {
-  d = d || {}; const sx = p.s === 'W' ? 'W' : 'M', col = j10Col(+p.age), r = { tot: 0, any: false };
+  d = d || {}; const sx = p.s === 'W' ? 'W' : 'M', col = j10Col(+p.age, afOn(t) ? 1 : 0), r = { tot: 0, any: false };
   J10_D.forEach(([k]) => {
     const [a, b, c, typ] = J10_K[sx][k], fa = col < 0 ? 1 : J10_AF[sx][k][col]; let v;
     if (typ === 'r') { v = k === 'm1500' ? wkTime(d[k]) : wkNum(d[k]); if (v == null || v <= 0) { r[k] = 0; return; } if (k !== 'm1500' && t.cfg.hand) v += (k === 's400' ? .14 : .24); const M = v * fa; r[k] = M >= b ? 0 : wkPts(a * Math.pow(b - M, c)); }
@@ -483,7 +481,7 @@ function laRow(t, p, disc) {
     else cells = [0, 1, 2].map(i => laInp(t, p, disc, i, '')).join('');
     const w = wbCalc(t)[p.id]; pt = w[disc] != null ? w[disc] + '.' : '–';
   }
-  return `<div class="lr" id="lr_${p.id}"><div class="ln"><button class="lnb" ${A('wkEditP', { t: t.id, p: p.id })}>${esc(p.n)}</button>${t.kind === 'bjs' && disc === 'wurf' && bjsAge(p) === 13 ? `<button class="chip on" ${A('wkW13', { t: t.id, p: p.id })}>${p.w13 === 'kugel' ? 'Kugel' : 'Ball'}</button>` : ''}<small>${esc(p.cls || '')}${t.kind === 'bjs' ? ' · ' + (p.s === 'W' ? 'w' : 'm') + ' ' + bjsAge(p) + ' J.' : ''}${t.kind === 'j10' ? ' · ' + (p.s === 'W' ? 'w' : 'm') + (p.age ? ' ' + p.age + ' J.' : ' (Alter fehlt)') + ' · ' + j10AK(p) : ''}</small></div><div class="lc">${cells}</div><div class="lp" data-pt>${pt === '' ? '' : (t.kind === 'wb' ? pt : pt + ' P.')}</div></div>`;
+  return `<div class="lr" id="lr_${p.id}"><div class="ln"><button class="lnb" ${A('wkEditP', { t: t.id, p: p.id })}>${esc(p.n)}</button>${t.kind === 'bjs' && disc === 'wurf' && bjsAge(p) === 13 ? `<button class="chip on" ${A('wkW13', { t: t.id, p: p.id })}>${p.w13 === 'kugel' ? 'Kugel' : 'Ball'}</button>` : ''}<small>${esc(p.cls || '')}${t.kind === 'bjs' ? ' · ' + (p.s === 'W' ? 'w' : 'm') + ' ' + bjsAge(p) + ' J.' : ''}${t.kind === 'j10' ? ' · ' + (p.s === 'W' ? 'w' : 'm') + (p.age ? ' ' + p.age + ' J.' : ' (Alter fehlt)') + ' · ' + j10AK(p, afOn(t) ? 1 : 0) : ''}</small></div><div class="lc">${cells}</div><div class="lp" data-pt>${pt === '' ? '' : (t.kind === 'wb' ? pt : pt + ' P.')}</div></div>`;
 }
 function WkLA(t) {
   const disc = WKU.disc[t.id] || LA_DISC[t.kind][0][0], sx = WKU.sex, tab = WKU.tab[t.id] || 'in';
@@ -499,7 +497,7 @@ function WkLA(t) {
       <div class="lrs">${P.map(p => laRow(t, p, disc)).join('') || '<p class="muted">Noch keine Teilnehmenden.</p>'}</div>`;
   } else if (tab === 'res') body = wkLAResults(t);
   else body = wkPeople(t);
-  return `${topBar(t.title, wkKind[t.kind] + ' · ' + fmtDate(t.date), 'wk')}<main class="wk"><button class="btn sec" style="width:100%;margin-bottom:10px" ${A('wkOrg', t.id)}>Organisatorisches</button>${chips(tabs, tab, 'wkTab', { t: t.id })}${body}</main>`;
+  return `${topBar(t.title, wkKind[t.kind] + ' · ' + fmtDate(t.date), 'wk', 1)}<main class="wk"><button class="btn sec" style="width:100%;margin-bottom:10px" ${A('wkOrg', t.id)}>Organisatorisches</button>${chips(tabs, tab, 'wkTab', { t: t.id })}${body}</main>`;
 }
 function wkLAList(t) {
   const rows = []; const sexes = t.kind === 'k5' ? [['A', 'Gesamt']] : [['W', 'Mädchen'], ['M', 'Jungen']];
@@ -522,7 +520,7 @@ function wkLAResults(t) {
   return blocks.map(b => {
     if (t.kind === 'wb') return `<h3>${b.lab}</h3><div class="card"><table class="tb"><tr><th>#</th><th>Name</th><th>Spr</th><th>Sprg</th><th>Wurf</th><th>Aus</th><th>Σ</th><th>Allg.</th></tr>${b.P.map(p => { const r = b.w[p.id]; return `<tr><td>${r.place || '–'}</td><td>${esc(p.n)}</td><td>${r.sp ?? '–'}</td><td>${r.sprung ?? '–'}</td><td>${r.wurf ?? '–'}</td><td>${r.aus ?? '–'}</td><td><b>${r.sum ?? '–'}</b></td><td>${r.aplace ?? '–'}</td></tr>`; }).join('')}</table></div>`;
     if (t.kind === 'bjs') return `<h3>${b.lab}</h3><div class="card"><table class="tb"><tr><th>#</th><th>Name</th><th>Alter</th><th>Spr</th><th>Sprg</th><th>Wurf</th><th>800</th><th>Ges.</th><th>Allg.</th></tr>${b.P.map(({ p, r }, i) => `<tr><td>${r.any ? i + 1 : '–'}</td><td>${esc(p.n)}</td><td>${bjsAge(p)}</td><td>${r.sp}</td><td>${r.sprung}</td><td>${r.wurf}</td><td>${r.lauf}</td><td><b>${r.tot}</b></td><td>${r.any ? b.ov[p.id] : '–'}</td></tr>`).join('')}</table></div><p class="muted small">Gesamt = beste 3 der 4 Disziplinen. Allg. = allgemeiner Rang (Mädchen und Jungen zusammen).</p>`;
-    if (t.kind === 'j10') return `<h3>${b.lab}</h3><div class="card" style="overflow-x:auto"><table class="tb"><tr><th>#</th><th>Name</th><th>AK</th>${J10_D.map(([k, l]) => `<th>${l.replace('Sprung', 'spr.').replace('stoßen', 'st.').replace('Stabhoch', 'Stab').replace('Hürden', 'Hü').replace('Weitspr.', 'Weit')}</th>`).join('')}<th>Ges.</th><th>Allg.</th></tr>${b.P.map(({ p, r }, i) => `<tr><td>${r.any ? i + 1 : '–'}</td><td>${esc(p.n)}</td><td>${j10AK(p)}</td>${J10_D.map(([k]) => `<td>${r[k]}</td>`).join('')}<td><b>${r.tot}</b></td><td>${r.any ? b.ov[p.id] : '–'}</td></tr>`).join('')}</table></div>`;
+    if (t.kind === 'j10') return `<h3>${b.lab}</h3><div class="card" style="overflow-x:auto"><table class="tb"><tr><th>#</th><th>Name</th><th>AK</th>${J10_D.map(([k, l]) => `<th>${l.replace('Sprung', 'spr.').replace('stoßen', 'st.').replace('Stabhoch', 'Stab').replace('Hürden', 'Hü').replace('Weitspr.', 'Weit')}</th>`).join('')}<th>Ges.</th><th>Allg.</th></tr>${b.P.map(({ p, r }, i) => `<tr><td>${r.any ? i + 1 : '–'}</td><td>${esc(p.n)}</td><td>${j10AK(p, afOn(t) ? 1 : 0)}</td>${J10_D.map(([k]) => `<td>${r[k]}</td>`).join('')}<td><b>${r.tot}</b></td><td>${r.any ? b.ov[p.id] : '–'}</td></tr>`).join('')}</table></div>`;
     return `<h3>${b.lab}</h3><div class="card"><table class="tb"><tr><th>#</th><th>Name</th><th>Coop</th><th>Weit</th><th>Schl</th><th>Kug</th><th>60m</th><th>Ges.</th></tr>${b.P.map(({ p, r }, i) => `<tr><td>${r.any ? i + 1 : '–'}</td><td>${esc(p.n)}</td><td>${r.coop}</td><td>${r.weit}</td><td>${r.schlag}</td><td>${r.kugel}</td><td>${r.s60}</td><td><b>${r.tot}</b></td></tr>`).join('')}</table></div>`;
   }).join('') + extra;
 }
@@ -545,7 +543,7 @@ async function wkExportLA(t) {
     if (t.kind === 'bjs') mkSheet(wb, { name: 'Ergebnis ' + b.lab, title: `${ttl} · ${b.lab}`, headers: ['Platz', 'Name', 'Klasse', 'Alter', 'Sprint (s)', 'Sprint P.', 'Weit (m)', 'Sprung P.', 'Wurf (m)', 'Wurf P.', '800 m', '800 m P.', 'Gesamt (beste 3)', 'Allg. Rang'], widths: [8, 28, 9, 7, 11, 10, 10, 10, 10, 10, 10, 10, 16, 10],
       rows: b.P.map(({ p, r }, i) => { const d = t.d[p.id] || {}; return [r.any ? i + 1 : '', p.n, p.cls || '', bjsAge(p), wkNum(d.sp) ?? '', r.sp, wkBest(d.weit) ?? '', r.sprung, wkBest(d.wurf) ?? '', r.wurf, d.lauf || '', r.lauf, r.tot, r.any ? b.ov[p.id] : '']; }) });
     else if (t.kind === 'j10') mkSheet(wb, { name: 'Ergebnis ' + b.lab, title: `${ttl} · ${b.lab}`, headers: ['Platz', 'Name', 'Klasse', 'Alter', 'AK', ...J10_D.map(([k, l]) => l + ' P.'), 'Gesamt', 'Allg. Rang'], widths: [8, 28, 9, 7, 8, ...J10_D.map(() => 11), 10, 10],
-      rows: b.P.map(({ p, r }, i) => [r.any ? i + 1 : '', p.n, p.cls || '', p.age || '', j10AK(p), ...J10_D.map(([k]) => r[k]), r.tot, r.any ? b.ov[p.id] : '']) });
+      rows: b.P.map(({ p, r }, i) => [r.any ? i + 1 : '', p.n, p.cls || '', p.age || '', j10AK(p, afOn(t) ? 1 : 0), ...J10_D.map(([k]) => r[k]), r.tot, r.any ? b.ov[p.id] : '']) });
     else if (t.kind === 'k5') mkSheet(wb, { name: 'Ergebnis', title: ttl, headers: ['Platz', 'Name', 'Klasse', 'Cooper (m)', 'Cooper P.', 'Weit (m)', 'Weit P.', 'Schlagball (m)', 'Schlag P.', 'Kugel (m)', 'Kugel P.', '60 m (s)', '60 m P.', 'Gesamt'], widths: [8, 28, 9, 11, 10, 10, 9, 13, 10, 10, 10, 10, 10, 10],
       rows: b.P.map(({ p, r }, i) => { const d = t.d[p.id] || {}; return [r.any ? i + 1 : '', p.n, p.cls || '', r.m ?? '', r.coop, wkBest(d.weit) ?? '', r.weit, wkBest(d.schlag) ?? '', r.schlag, wkBest(d.kugel) ?? '', r.kugel, wkNum(d.s60) ?? '', r.s60, r.tot]; }) });
     else mkSheet(wb, { name: 'Ergebnis ' + b.lab, title: `${ttl} · ${b.lab}`, headers: ['Platz', 'Name', 'Klasse', 'Rang Sprint', 'Rang Sprung', 'Rang Wurf', 'Rang Ausdauer', 'Summe', 'Allg. Rang'], widths: [8, 28, 9, 12, 12, 12, 14, 9, 10],
@@ -564,7 +562,7 @@ const WK_HELP = {
   tour: '<p><b>Turnier</b>: Teilnehmende oder Teams wählen, System festlegen, „Auslosen und starten“. Alle werden zufällig in den Plan gelost.</p><p>Auf ein Spiel tippen, Ergebnis eintragen (Sieger wird erkannt) oder direkt den Sieger wählen. Der Plan füllt sich selbst weiter. Bei Gruppenspielen sind Unentschieden möglich.</p><p>Wird ein Ergebnis später geändert, werden davon abhängige Folgespiele zurückgesetzt.</p><p>„Drucken“ erzeugt den Turnierbaum zum Ausdrucken (auch als PDF speichern). „Beamer-Ansicht“ zeigt den Plan formatfüllend für Spiegelung auf einen Beamer.</p>',
   bjs: '<p><b>Bundesjugendspiele – Wettkampf (Punkte)</b>: Jede Person wird nach Geschlecht und Alter (Jahrgang) mit den Punktformeln der Bundesjugendspiele bewertet. Das Alter kommt aus der Klasse (1. Klasse = 10 Jahre) oder dem Geburtsdatum und lässt sich pro Person ändern.</p><p>Disziplinen: Sprint (50/75/100 m je nach Alter), Weitsprung, Wurf/Stoß (80-g-Ball, 200-g-Ball oder Kugel je nach Alter) und 800 m.</p><p>Eingabe: Sprint in Sekunden (z. B. 8,4), Weitsprung und Wurf in Metern (je 3 Versuche, der beste zählt), 800 m als m:ss (z. B. 3:02,4). „x“ oder leer = keine Wertung.</p><p>Gesamtpunkte = die 3 besten der 4 Disziplinen. Es gibt je eine Rangliste für Mädchen und Jungen und einen allgemeinen Rang. Urkunden werden nicht berechnet. Am Ausdruck („Eintragungsliste drucken“) können die Versuche vor Ort notiert werden.</p>',
   wb: '<p><b>Bundesjugendspiele – Wettbewerb (Platzierung)</b>: Gewertet wird nicht nach Punkten, sondern nach Platz innerhalb der Gruppe – Mädchen und Jungen getrennt.</p><p>Disziplinen: Sprint (Zeit oder Punkte), Weitsprung und Wurf/Stoß (je 3 Versuche; „Bester“ oder „3 Beste“ als Summe) und Ausdauer (Zeit oder Punkte). Zeiten: Sprint 12,7 · Ausdauer 3:02,4.</p><p>Pro Disziplin wird eine Rangziffer vergeben (Gleichstand = gleicher Rang). Die vier Rangziffern ergeben eine Summe – je kleiner, desto besser der Gesamtplatz. Gewertet wird erst, wenn alle vier Disziplinen eingetragen sind.</p><p>Es gibt eine Rangliste für Mädchen, eine für Jungen und zusätzlich einen allgemeinen Rang (alle zusammen, Ränge je Disziplin über alle Teilnehmenden).</p>',
-  j10: '<p><b>Jedermanns-10-Kampf</b>: 100 m, Weitsprung, Kugelstoßen, Hochsprung, 400 m (1. Tag) und Hürden, Diskus, Stabhochsprung, Speer, 1500 m (2. Tag). Punkte nach der internationalen Mehrkampftabelle, getrennt für Männer und Frauen.</p><p>Das Alter (in „Teilnehmende“ bzw. beim Namen antippen) bestimmt den Altersfaktor: Unter 14 → Faktor U14, 14/15 → U16, 16/17 → U18, 18–34 → Faktor 1, ab 35 in 5-Jahres-Klassen. Läufe werden mit dem Faktor multipliziert, Sprünge und Würfe ebenfalls – so sind Altersklassen vergleichbar. Fehlt das Alter, wird ohne Faktor gerechnet.</p><p>Handzeit: Bei Handstoppung werden 0,24 s (100 m, Hürden) bzw. 0,14 s (400 m) addiert (in „Einrichten“ abschaltbar). Hoch/Stab: beste übersprungene Höhe in Metern eintragen.</p><p><b>Regeln (3-Stunden-Zehnkampf)</b>: Weit, Kugel: max. 3 Versuche; Hoch Anfangshöhe ab 0,90 m, Steigerung 5 cm, Stab ab 1,20 m, Steigerung 20 cm, max. 6 Versuche, nach dem 3. Fehlversuch insgesamt Ausscheiden.</p><p><b>Gerätegewichte</b> (Mädchen 14/15 und Frauen 60+ wie Spalte 1; Frauen, Mädchen ab 18 und Jungen 14/15 wie „Frauen“) – Kugel: w 14/15 3 kg, w 16/17 3 kg, Frauen 4 kg, m 16/17 5 kg, m 18/19 6 kg, Männer 7,26 kg, M50 6 kg, M60 5 kg. Diskus: 0,75 / 1 / 1 / 1,5 / 1,75 / 2 / 1,5 / 1 kg (gleiche Reihenfolge). Speer: 400 / 500 / 600 / 600 / 700 / 800 / 700 / 600 g. Hürden (110 m): w 14/15 und Frauen 60+ 68 cm; w 16/17, Frauen, m 14/15 74 cm; m 16/17 84 cm; m 18/19 und Männer ab 20 91 cm; M50 84 cm; M60 76 cm.</p>',
+  j10: '<p><b>Jedermanns-10-Kampf</b>: 100 m, Weitsprung, Kugelstoßen, Hochsprung, 400 m (1. Tag) und Hürden, Diskus, Stabhochsprung, Speer, 1500 m (2. Tag). Punkte nach der internationalen Mehrkampftabelle, getrennt für Männer und Frauen.</p><p>Unter „Einrichten“ kannst du die Altersfaktoren ein- oder ausschalten (ohne: reine Leistung ohne Altersumrechnung). Das Alter (beim Namen antippen) bestimmt den Altersfaktor: Unter 14 → Faktor U14, 14/15 → U16, 16/17 → U18, 18–34 → Faktor 1, ab 35 in 5-Jahres-Klassen. Läufe werden mit dem Faktor multipliziert, Sprünge und Würfe ebenfalls – so sind Altersklassen vergleichbar. Fehlt das Alter, wird ohne Faktor gerechnet.</p><p>Handzeit: Bei Handstoppung werden 0,24 s (100 m, Hürden) bzw. 0,14 s (400 m) addiert (in „Einrichten“ abschaltbar). Hoch/Stab: beste übersprungene Höhe in Metern eintragen.</p><p><b>Regeln (3-Stunden-Zehnkampf)</b>: Weit, Kugel: max. 3 Versuche; Hoch Anfangshöhe ab 0,90 m, Steigerung 5 cm, Stab ab 1,20 m, Steigerung 20 cm, max. 6 Versuche, nach dem 3. Fehlversuch insgesamt Ausscheiden.</p><p><b>Gerätegewichte</b> (Mädchen 14/15 und Frauen 60+ wie Spalte 1; Frauen, Mädchen ab 18 und Jungen 14/15 wie „Frauen“) – Kugel: w 14/15 3 kg, w 16/17 3 kg, Frauen 4 kg, m 16/17 5 kg, m 18/19 6 kg, Männer 7,26 kg, M50 6 kg, M60 5 kg. Diskus: 0,75 / 1 / 1 / 1,5 / 1,75 / 2 / 1,5 / 1 kg (gleiche Reihenfolge). Speer: 400 / 500 / 600 / 600 / 700 / 800 / 700 / 600 g. Hürden (110 m): w 14/15 und Frauen 60+ 68 cm; w 16/17, Frauen, m 14/15 74 cm; m 16/17 84 cm; m 18/19 und Männer ab 20 91 cm; M50 84 cm; M60 76 cm.</p>',
   k5: '<p><b>Schulischer 5-Kampf</b>: Cooper-Test, Weitsprung, Schlagball, Kugelstoßen und 60-m-Sprint. Jede Disziplin bringt 1–300 Punkte, die Summe ergibt die Gesamtwertung.</p><p>Der Cooper-Test kann in Runden (ganze Runden und Viertelrunden zum Auswählen) oder direkt in Metern eingegeben werden. Die Rundenlänge (Standard 230 m) stellst du unter „Einrichten“ ein.</p><p>Die Punktetabelle gilt unabhängig von Alter und Geschlecht.</p>'
 };
 
@@ -588,7 +586,7 @@ Object.assign(actions, {
       const t = wkNewObj(o.kind, o.cfg ? JSON.parse(JSON.stringify(o.cfg)) : null); if (o.title) t.title = o.title; wkL().push(t); wkSave(); ov.remove(); nav('wk/' + t.id + '/setup');
     });
   },
-  wkCfg: ({ v, k, t }) => { const x = wkT(t); if (k === 'gfReset' || k === 'rr2' || k === 'hand') x.cfg[k] = !!+v; else x.cfg[k] = v; if (k === 'fin' && v === 'cross') x.cfg.groups = 2; if (k === 'sys' && v === 'grp') x.cfg.fin = x.cfg.fin || 'ko'; wkSave(); render(); },
+  wkCfg: ({ v, k, t }) => { const x = wkT(t); if (k === 'gfReset' || k === 'rr2' || k === 'hand' || k === 'af') x.cfg[k] = !!+v; else x.cfg[k] = v; if (k === 'fin' && v === 'cross') x.cfg.groups = 2; if (k === 'sys' && v === 'grp') x.cfg.fin = x.cfg.fin || 'ko'; wkSave(); render(); },
   wkMode: ({ v, t }) => { wkT(t).mode = v; wkSave(); render(); },
   wkStep: ({ id, d, mn, mx }) => { const [k, t] = id.split('|'), x = wkT(t); x.cfg[k] = Math.max(mn, Math.min(mx, x.cfg[k] + d)); if (k === 'groups' && x.cfg.fin === 'cross' && x.cfg.groups !== 2) x.cfg.fin = 'ko'; wkSave(); render(); },
   wkStart: id => {
@@ -599,8 +597,8 @@ Object.assign(actions, {
       if (t.cfg.sys === 'grp' && t.cfg.fin === 'cross' && Math.floor(n / 2) < 2) return toast('Für Kreuzspiele werden mindestens 4 Teilnehmer benötigt');
       if (t.started && t.matches.some(m => m.w) && !confirm('Es gibt schon Ergebnisse. Neu auslosen und alle Ergebnisse löschen?')) return;
       wkBuild(t);
-    } else if (t.kind === 'k5' && wkL()) { }
-    nav('wk/' + id);
+    }
+    if (/\/setup$/.test(location.hash)) { const prev = _rs[_rs.length - 2]; if (prev === '#/wk/' + id) history.back(); else location.replace('#/wk/' + id); } else nav('wk/' + id);
   },
   wkDel: id => { if (!confirm('Diesen Wettkampf mit allen Ergebnissen löschen?')) return; undoable('Wettkampf gelöscht', () => { db.wk = wkL().filter(t => t.id !== id); save(); nav('wk'); }); },
   wkSaveTpl: id => { const t = wkT(id); const name = prompt('Name der Vorlage:', t.title); if (!name) return; (db.wkTpl = db.wkTpl || []).push({ id: uid(), name, kind: t.kind, cfg: JSON.parse(JSON.stringify(t.cfg)) }); wkSave(); toast('Vorlage gespeichert'); },
@@ -609,7 +607,7 @@ Object.assign(actions, {
   wkSex: ({ v }) => { WKU.sex = v; render(); },
   wkMatch: ({ t, m }) => wkMatchSheet(t, m),
   wkBeamer: id => { try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); } catch (e) { } try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) { } nav('wk/' + id + '/beamer'); },
-  wkBeamerOff: id => { try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } nav('wk/' + id); },
+  wkBeamerOff: id => { try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } goBack('wk/' + id, 'wk/' + id); },
   wkBTab: ({ v, t }) => { WKU.tab['b' + t] = v; render(); },
   wkOrg: id => { const t = wkT(id), tour = t.kind === 'tour';
     const items = tour ? [['setup', 'Einstellungen / neu auslosen'], ['pt', 'Turnierbaum drucken'], ['xl', 'Excel'], ['help', 'Anleitung']] : [['setup', 'Einrichten'], ['pl', 'Eintragungsliste drucken'], ['pr', 'Ergebnisse drucken'], ['xl', 'Excel'], ['help', 'Anleitung']];
