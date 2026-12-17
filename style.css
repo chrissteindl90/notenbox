@@ -229,3 +229,5 @@ main.wk{max-width:1100px}
 .arow.lt-y{background:rgba(240,200,40,.16);border-left-color:#e0b400}
 .arow.lt-o{background:rgba(240,140,30,.12);border-left-color:#ee8a1d}
 .arow[class*=lt-]{padding-left:12px;padding-right:10px;border-radius:8px;margin-bottom:4px}
+
+.shtab{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:6px}.shtab th,.shtab td{padding:4px 5px;border-bottom:1px solid rgba(128,128,128,.25);text-align:center}.shtab th{font-weight:600;font-size:.72rem}

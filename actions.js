@@ -931,3 +931,112 @@ document.addEventListener('change', e => {
   }
   ui.seatSel = null; save(); render();
 });
+
+/* ---------- Shuttle Run (20-m-Pendellauf): Piepton + Werte gleichzeitig eingeben ---------- */
+const SH_N = [7, 8, 8, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 14, 14, 15, 15, 16, 16];
+const shSpeed = l => (l === 1 ? 8 : 8 + 0.5 * l), shInt = l => 72 / shSpeed(l), SH0 = 3.82;
+const SH_INFO = ['Zwei Linien mit Hütchen im Abstand von 20 m markieren. Vor jeder Linie liegt eine 2 m breite Toleranzzone (am besten mit Bodenmarkierungen, das beugt Diskussionen vor).', 'Nach dem Start (Vorbereitungstöne, dann höherer Startton) läuft ihr in Intervallen. Bei jedem Signalton soll am anderen Ende der 20-m-Bahn die Linie erreicht sein. Die Geschwindigkeit steigt ständig.', 'Für den richtigen Rhythmus gibt zu Beginn jemand an der Seite das Tempo der ersten Bahnen vor (die Person muss es natürlich können). Nach dem Start bleibt genug Zeit, die Startpositionen einzunehmen.', 'Ist die Linie vor dem Signal erreicht, wartet man dort und läuft erst nach dem Ton weiter.', 'Ist man beim Signal noch nicht an der Linie, läuft man bis zur Linie weiter, wechselt erst dort die Richtung und muss auf der nächsten Bahn das Tempo erhöhen, um wieder pünktlich zu sein.', 'Ist man dreimal beim Signal nicht in der Toleranzzone, ist der Lauf beendet. Die Zonen dienen nur der Orientierung, die Linie muss immer berührt werden. Der Lauf endet auch, wenn man aufgibt.', 'Als Ergebnis zählen das erreichte Level und die Anzahl der gelaufenen Bahnen in diesem Level.'];
+const SH_VO = { 4: [[2, 26.8], [4, 27.6], [6, 28.3], [9, 29.5]], 5: [[2, 30.2], [4, 31.0], [6, 31.8], [9, 32.9]], 6: [[2, 33.6], [4, 34.3], [6, 35.0], [8, 35.7], [10, 36.4]], 7: [[2, 37.1], [4, 37.8], [6, 38.5], [8, 39.2], [10, 39.9]], 8: [[2, 40.5], [4, 41.1], [6, 41.8], [8, 42.4], [11, 43.3]], 9: [[2, 43.9], [4, 44.5], [6, 45.2], [8, 45.8], [11, 46.8]], 10: [[2, 47.4], [4, 48.0], [6, 48.7], [8, 49.3], [11, 50.2]], 11: [[2, 50.8], [4, 51.4], [6, 51.9], [8, 52.5], [10, 53.1], [12, 53.7]], 12: [[2, 54.3], [4, 54.8], [6, 55.4], [8, 56.0], [10, 56.5], [12, 57.1]], 13: [[2, 57.6], [4, 58.2], [6, 58.7], [8, 59.3], [10, 59.8], [13, 60.6]], 14: [[2, 61.1], [4, 61.7], [6, 62.2], [8, 62.7], [10, 63.2], [13, 64.0]], 15: [[2, 64.6], [4, 65.1], [6, 65.6], [8, 66.2], [10, 66.7], [13, 67.5]], 16: [[2, 68.0], [4, 68.5], [6, 69.0], [8, 69.5], [10, 69.9], [12, 70.5], [14, 70.9]], 17: [[2, 71.4], [4, 71.9], [6, 72.4], [8, 72.9], [10, 73.4], [12, 73.9], [14, 74.4]] };
+function shVo(l, s) {
+  const t = SH_VO[l]; if (!t || s <= 0) return null; let v;
+  const ex = t.find(r => r[0] === s); if (ex) return { v: ex[1], est: false };
+  let lo = null, hi = null; t.forEach(r => { if (r[0] < s) lo = r; if (r[0] > s && !hi) hi = r; });
+  if (lo && hi) v = lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0]);
+  else { const f = t[0], z = t[t.length - 1], sl = (z[1] - f[1]) / (z[0] - f[0]); v = lo ? z[1] + sl * (s - z[0]) : f[1] + sl * (s - f[0]); }
+  return { v: Math.round(v * 10) / 10, est: true };
+}
+const shVoTxt = (l, s) => { const r = shVo(l, s); return r ? String(r.v.toFixed(1)).replace('.', ',') : '–'; };
+function ShuttleInfo(c) {
+  let cum = 0; const rows = SH_N.map((n, i) => { const l = i + 1, sp = shSpeed(l), tt = 72 / sp; cum += n * 20; return `<tr><td>${l}</td><td>${n}</td><td>${tt.toFixed(2).replace('.', ',')}</td><td>${String(sp.toFixed(1)).replace('.', ',')}</td><td>${n * 20}</td><td>${cum}</td></tr>`; }).join('');
+  return `${topBar('Shuttle Run: Erklärung', c.name, `c/${c.id}/shuttle`)}<main>
+    <div class="card"><b>So läuft der Test</b><ol class="muted small" style="padding-left:18px">${SH_INFO.map(t => `<li>${t}</li>`).join('')}</ol></div>
+    <div class="card"><b>Level, Bahnen, Geschwindigkeit</b>
+      <div style="overflow-x:auto"><table class="shtab"><tr><th>Level</th><th>Bahnen</th><th>Zeit/Bahn (s)</th><th>km/h</th><th>Länge (m)</th><th>gesamt (m)</th></tr>${rows}</table></div></div>
+    <div class="card"><b>Geschätzter VO2max</b>
+      <p class="muted small">Der VO2max ist die maximale Sauerstoffaufnahme in Millilitern pro Kilogramm Körpergewicht und Minute (ml/kg/min). Er gilt als Maß für die Ausdauerleistungsfähigkeit: je höher, desto mehr Sauerstoff kann der Körper bei höchster Belastung verwerten.</p>
+      <p class="muted small">Beim Shuttle Run wird er nicht gemessen, sondern aus Level und Bahnen mit einer Tabelle geschätzt (Auszug der Level 4 bis 17). Alle Werte sind Schätzwerte, Zwischenwerte rechnet die App linear aus. Es ist ein grober Richtwert, keine medizinische Messung.</p>
+      <div style="overflow-x:auto"><table class="shtab"><tr><th>Level</th><th>Bahn → VO2max</th></tr>${Object.keys(SH_VO).map(l => `<tr><td>${l}</td><td style="text-align:left">${SH_VO[l].map(r => `${r[0]}: ${String(r[1].toFixed(1)).replace('.', ',')}`).join(' · ')}</td></tr>`).join('')}</table></div></div>
+  </main>`;
+}
+let shTimer = null, shG = null, shWake = null;
+function shBuild() { const sc = []; let t = SH0; SH_N.forEach((n, i) => { for (let s = 1; s <= n; s++) { t += shInt(i + 1); sc.push({ t, l: i + 1, s, end: s === n }); } }); return sc; }
+function shTone(f, at, dur, vol) {
+  const a = cpCtx(); if (!a || !shG) return; const o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.01); g.gain.setValueAtTime(vol, at + dur - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g); g.connect(shG); o.start(at); o.stop(at + dur + 0.02);
+}
+const shLast = (sh, e) => { let r = { l: 1, s: 0 }; for (let i = 0; i < sh.sc.length && sh.sc[i].t <= e; i++) r = { l: sh.sc[i].l, s: sh.sc[i].s }; return r; };
+const shEl = sh => sh.base == null ? 0 : Math.max(0, cpCtx().currentTime - sh.base);
+function shTick() {
+  const sh = ui.sh; if (!sh || sh.phase !== 'run') { clearInterval(shTimer); shTimer = null; return; }
+  const a = cpCtx(), now = a.currentTime;
+  while (sh.si < sh.sc.length && sh.base + sh.sc[sh.si].t < now + 1.5) { const b = sh.sc[sh.si], at = sh.base + b.t; if (at >= now - 0.05) { shTone(231.7, at, 0.68, 0.3); } sh.si++; }
+  const e = shEl(sh), cur = shLast(sh, e), set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  if (sh.say) { while (sh.ai < sh.sc.length + 1) { const lv = sh.ai === 0 ? 1 : (sh.sc[sh.ai - 1].end ? sh.sc[sh.ai - 1].l + 1 : 0), tt = sh.ai === 0 ? SH0 + 1 : sh.sc[sh.ai - 1].t + 1; if (e < tt) break; if (lv && lv <= 21) shSay('Level ' + lv); sh.ai++; } }
+  if (e < SH0) { set('shL', 'Start in ' + Math.ceil(SH0 - e)); set('shN', ''); }
+  else { const n = SH_N[cur.l - 1]; set('shL', cur.s === 0 ? 'Level 1 · Los!' : `Level ${cur.l} · Bahn ${cur.s}/${n}`); set('shN', `${shSpeed(cur.s === n && cur.l < 21 ? cur.l + 1 : cur.l).toFixed(1).replace('.', ',')} km/h`); }
+  set('shT', cpFmt(Math.floor(Math.max(0, e - SH0))));
+  if (sh.si >= sh.sc.length && e > sh.sc[sh.sc.length - 1].t + 2) shStop();
+}
+const shSay = t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'de-AT'; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { } };
+function shStop() { const sh = ui.sh; if (!sh) return; const cur = shLast(sh, shEl(sh)); sh.fin = cur; sh.phase = 'done'; sh.order.forEach(id => { if (!sh.out[id]) sh.out[id] = { l: cur.l, s: cur.s }; }); clearInterval(shTimer); shTimer = null; try { shG && shG.disconnect(); } catch (e) { } shG = null; try { shWake && shWake.release(); } catch (e) { } try { speechSynthesis.cancel(); } catch (e) { } try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch (e) { } if (/\/shuttle$/.test(location.hash)) render(); }
+function Shuttle(c) {
+  let sh = ui.sh; if (sh && sh.cid !== c.id) sh = null; const back = `c/${c.id}/sport`;
+  if (!sh) sh = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] };
+  if (sh.phase === 'pick') return `${topBar('Shuttle Run', c.name, back)}<main>
+    <p class="muted">Wer läuft mit? Nur diese Schüler:innen werden angezeigt.</p>
+    <div class="row"><button class="btn sec" ${A('shAll', 1)}>Alle</button><button class="btn sec" ${A('shAll', 0)}>Keine</button></div>
+    <div class="card">${c.st.map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+    <button class="btn" ${A('shStart')} ${sh.sel.length ? '' : 'disabled'}>Weiter (${sh.sel.length})</button>
+    <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Erklärung, Level-Tabelle, VO2max</button>
+    <p class="muted small">20-m-Pendellauf, Level 1 mit 8,0 km/h, jedes Level +0,5 km/h (21 Level). Töne und Zeiten sind der Original-Aufnahme nachgebaut, der Ton wird in der App erzeugt. Ton am Handy einschalten.</p></main>`;
+  setTimeout(() => { if (ui.sh && ui.sh.phase === 'run' && !shTimer) { shTimer = setInterval(shTick, 100); } }, 0);
+  const names = id => esc(stud(c, id).n), fm = o => `${o.l}/${o.s}`;
+  if (sh.phase === 'ready') return `${topBar('Shuttle Run', c.name, back)}<main>
+    <div class="cpT">Bereit</div><p class="muted small" style="text-align:center">${sh.order.length} Läufer:innen. Nach „Start“ kommen 3 Vorbereitungstöne, dann der Startton.</p>
+    <div class="card"><b>Angaben zum Test</b><ul class="muted small" style="padding-left:18px">${SH_INFO.map(t => `<li>${t}</li>`).join('')}</ul>
+    <button class="btn sec" ${A('shSay')}>${sh.say ? '✓' : '✗'} Level ansagen (Sprachausgabe): ${sh.say ? 'an' : 'aus'}</button>
+    <button class="btn sec" ${A('shRead')}>🔈 Erklärung vorlesen</button>
+    <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Level-Tabelle und VO2max</button></div>
+    <div class="card">${sh.order.map(id => `<div class="cprow"><div class="cpb" style="opacity:.65"><span>${names(id)}</span></div></div>`).join('')}</div>
+    <button class="btn" ${A('shGo')}>▶ Start</button><button class="btn sec" ${A('shBack')}>Zurück zur Auswahl</button></main>`;
+  if (sh.phase === 'run') {
+    const act = sh.order.filter(id => !sh.out[id]), outs = sh.order.filter(id => sh.out[id]);
+    return `${topBar('Shuttle Run', c.name, back)}<main>
+    <div class="cpT" id="shL" style="font-size:34px"> </div><div class="muted" id="shN" style="text-align:center"></div><div class="muted small" id="shT" style="text-align:center">0:00</div>
+    <p class="muted small" style="text-align:center">Tippe den Namen, wenn die Person ausscheidet. Gespeichert wird die zuletzt erreichte Bahn.</p>
+    <div class="card">${act.map(id => `<div class="cprow"><button class="cpb" ${A('shOut', id)}><span>${names(id)}</span><b>raus</b></button></div>`).join('')}${outs.map(id => `<div class="cprow"><button class="cpb" style="opacity:.55" ${A('shUndo', id)}><span>${names(id)}</span><b>${fm(sh.out[id])} ↩</b></button></div>`).join('')}</div>
+    <button class="btn sec" ${A('shEnd')}>Test beenden</button><button class="btn danger" ${A('shCancel')}>Abbrechen (nichts speichern)</button></main>`;
+  }
+  return `${topBar('Shuttle Run', c.name, back)}<main>
+    <p class="muted">Test beendet. Werte (Level/Bahn) prüfen, bei Bedarf mit −/+ korrigieren. Der VO2max (ml/kg/min) ist ein geschätzter Richtwert.</p>
+    <div class="card">${sh.order.map(id => { const o = sh.out[id]; return `<div class="cpd"><div class="cpn"><span>${names(id)}</span><b>${fm(o)} · VO2max ${shVoTxt(o.l, o.s)}</b></div><div class="cpq"><button class="cpm" ${A('shAdj', { s: id, d: -1 })}>−1 Bahn</button><button class="cpm" ${A('shAdj', { s: id, d: 1 })}>+1 Bahn</button></div></div>`; }).join('')}</div>
+    <button class="btn" ${A('shFin')}>Fertig: Werte übernehmen</button><button class="btn danger" ${A('shCancel')}>Abbrechen (nichts speichern)</button></main>`;
+}
+Object.assign(actions, {
+  shOpen: () => nav(`c/${curClass().id}/shuttle`),
+  shSel: id => { const c = curClass(); const d = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = d.sel.includes(id) ? d.sel.filter(x => x !== id) : [...d.sel, id]; render(); },
+  shAll: v => { const c = curClass(); const d = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v ? c.st.map(s => s.id) : []; render(); },
+  shStart: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); const d = ui.shDraft; if (!d || !d.sel.length) return; ui.sh = { cid: c.id, sm: sem() || 1, phase: 'ready', order: c.st.filter(s => d.sel.includes(s.id)).map(s => s.id), out: {}, sc: shBuild(), si: 0, ai: 0, say: true, base: null }; ui.shDraft = null; render(); },
+  shBack: () => { const sh = ui.sh; ui.shDraft = { cid: sh.cid, phase: 'pick', sel: sh.order.slice() }; ui.sh = null; render(); },
+  shSay: () => { ui.sh.say = !ui.sh.say; render(); },
+  shRead: () => { try { if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; } shSay(SH_INFO.join(' ')); } catch (e) { toast('Sprachausgabe nicht verfügbar'); } },
+  shGo: () => {
+    const sh = ui.sh; if (!sh || sh.phase !== 'ready') return; const a = cpCtx(); if (!a) return toast('Ton nicht verfügbar');
+    shG = a.createGain(); shG.gain.value = 1; shG.connect(a.destination); try { speechSynthesis.cancel(); } catch (e) { } sh.base = a.currentTime + 0.3; sh.si = 0; sh.ai = 0;
+    [0, 1.28, 2.56].forEach(k => shTone(231.7, sh.base + k, 0.68, 0.3)); shTone(434.7, sh.base + SH0, 0.68, 0.3);
+    sh.phase = 'run'; try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { shWake = w; }).catch(() => { }); } catch (e) { }
+    render();
+  },
+  shOut: id => { const sh = ui.sh; if (!sh || sh.phase !== 'run') return; const cur = shLast(sh, shEl(sh)); sh.out[id] = { l: cur.l, s: cur.s }; try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } if (sh.order.every(x => sh.out[x])) { shStop(); return; } render(); },
+  shUndo: id => { const sh = ui.sh; if (sh && sh.phase === 'run') { delete sh.out[id]; render(); } },
+  shEnd: () => { if (confirm('Test jetzt beenden? Wer noch läuft, bekommt die aktuelle Bahn.')) shStop(); },
+  shAdj: ({ s, d }) => { const o = ui.sh.out[s]; let l = o.l, n = o.s + d; if (n < 0) { if (l > 1) { l--; n = SH_N[l - 1]; } else n = 0; } else if (n > SH_N[l - 1]) { if (l < 21) { l++; n = 1; } else n = SH_N[l - 1]; } ui.sh.out[s] = { l, s: n }; render(); },
+  shCancel: () => { if (!confirm('Abbrechen? Es wird nichts gespeichert.')) return; ui.sh = null; ui.shDraft = null; clearInterval(shTimer); shTimer = null; try { shG && shG.disconnect(); } catch (e) { } shG = null; nav(`c/${curClass().id}/sport`); },
+  shFin: () => {
+    const sh = ui.sh, c = curClass(); if (!sh) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
+    const sp = S(c, sh.sm); let n = 0;
+    sh.order.forEach(id => { const o = sh.out[id]; if (!o || o.s <= 0) return; sp.res[id] = sp.res[id] || {}; sp.res[id].la_shuttle = [...(sp.res[id].la_shuttle || []), `${o.l}/${o.s}`]; stamp(c, sh.sm, id, 'la_shuttle'); n++; });
+    ui.sh = null; ui.sport.cat = 'ko'; ui.sport.disc = 'la_shuttle'; save(); toast(n + ' Ergebnis' + (n === 1 ? '' : 'se') + ' übernommen'); nav(`c/${c.id}/sport`);
+  }
+});

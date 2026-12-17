@@ -297,6 +297,8 @@ function render() {
       else if (r === 'sport') h = Sport(c);
       else if (r === 'tur') h = Tur(c, p[3]);
       else if (r === 'cooper') h = Cooper(c);
+      else if (r === 'shuttle') h = Shuttle(c);
+      else if (r === 'shinfo') h = ShuttleInfo(c);
       else if (r === 'rand') h = Rand(c);
       else if (r === 'cnt') h = Counter(c);
       else if (r === 'snd') h = Sounds(c);
@@ -492,6 +494,7 @@ function Sport(c) {
     ${descBox(d)}
     ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin-bottom:10px" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}${lapBox(d)}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
+    ${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run: Piepton + Werte eingeben</button>` : ''}
     ${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test: Runden zählen${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
     ${d.pizza ? `<p class="muted">${esc(pizzaTxt(c.jg))}</p>` : ''}
     <p class="muted small">${d.rate || d.pf || missW ? 'Nochmal auf die gewählte Bewertung tippen entfernt sie.' : 'Mehrere Versuche: es zählt immer der beste.'}</p>
@@ -698,5 +701,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.20</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.23</p></main>`;
 }
