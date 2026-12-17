@@ -855,7 +855,7 @@ function DiceCoin(c) {
   const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const face = v => r.sides === 6 && v ? `<div class="die">${Array.from({ length: 9 }, (_, i) => `<i class="${pips[v].includes(i) ? 'p' : ''}"></i>`).join('')}</div>` : `<div class="die dn">${v || '?'}</div>`;
   let main;
-  if (r.mode === 'coin') main = `<div class="coin ${r.last === 'Z' ? 'z' : ''}" id="coin" ${A('coinGo')}><span>${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : '?'}</span></div><button class="rbtn" ${A('coinGo')}>WERFEN</button><p class="muted">Kopf ${r.cnt.K} · Zahl ${r.cnt.Z}</p>${r.cnt.K + r.cnt.Z ? `<button class="btn sec" ${A('dcReset')}>Zähler zurücksetzen</button>` : ''}`;
+  if (r.mode === 'coin') main = `<div class="cwrap" id="cwrap" ${A('coinGo')}><div class="ci" id="coin" style="transform:rotateX(${r.ang || 0}deg)"><div class="cf cfk"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#9a6a14" stroke-width="2.5"/><circle cx="50" cy="50" r="40" fill="none" stroke="#9a6a14" stroke-width="1" stroke-dasharray="2 3"/><path d="M36 82 L38 71 C29 66 27 55 32 47 C29 38 34 27 46 24 C58 20 71 26 72 38 L79 50 L72 53 L73 58 L70 62 L72 66 L66 70 C68 74 64 77 60 76 L60 82 Z" fill="#c78d20" stroke="#8a5d0e" stroke-width="2" stroke-linejoin="round"/><circle cx="60" cy="40" r="2" fill="#6b4710"/></svg></div><div class="cf cfz"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#6d717a" stroke-width="2.5"/><circle cx="50" cy="50" r="40" fill="none" stroke="#6d717a" stroke-width="1" stroke-dasharray="2 3"/><text x="50" y="66" text-anchor="middle" font-size="52" font-weight="800" font-family="Georgia,serif" fill="#4d5158">1</text><text x="50" y="82" text-anchor="middle" font-size="9" font-weight="700" fill="#4d5158" letter-spacing="2">EURO</text></svg></div></div></div><p class="cres">${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : 'Tippen oder werfen'}</p><button class="rbtn" ${A('coinGo')}>WERFEN</button>`;
   else main = `<div class="dice" id="dice">${(r.vals || Array(r.n).fill(0)).map(face).join('')}</div><button class="rbtn" ${A('diceGo')}>WÜRFELN</button>${r.vals && r.n > 1 ? `<p class="muted">Summe: <b>${r.vals.reduce((a, b) => a + b, 0)}</b></p>` : ''}${chips([[1, '1 Würfel'], [2, '2 Würfel'], [3, '3 Würfel'], [4, '4 Würfel']], r.n, 'dcN')}${chips([[6, 'W6'], [12, 'W12'], [20, 'W20']], r.sides, 'dcS')}`;
   return `${topBar('Würfel & Münze', c.name, `c/${c.id}`)}<main style="align-items:center">${chips([['coin', 'Münze'], ['dice', 'Würfel']], r.mode, 'dcMode')}${main}</main>`;
 }
@@ -864,11 +864,12 @@ Object.assign(actions, {
   dcMode: ({ v }) => { ui.dc.mode = v; ui.dc.last = null; ui.dc.vals = null; render(); },
   dcN: ({ v }) => { ui.dc.n = +v; ui.dc.vals = null; render(); },
   dcS: ({ v }) => { ui.dc.sides = +v; ui.dc.vals = null; render(); },
-  dcReset: () => { ui.dc.cnt = { K: 0, Z: 0 }; render(); },
   coinGo: () => {
-    const r = ui.dc, el = document.getElementById('coin'); if (!el || r.busy) return; r.busy = true; dcBuzz(30);
-    const res = Math.random() < .5 ? 'K' : 'Z'; el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); el.firstChild.textContent = '';
-    setTimeout(() => { r.busy = false; r.last = res; r.cnt[res]++; dcBuzz(60); render(); }, 900);
+    const r = ui.dc, el = document.getElementById('coin'), w = document.getElementById('cwrap'); if (!el || r.busy) return; r.busy = true; dcBuzz(30);
+    const res = Math.random() < .5 ? 'K' : 'Z', cur = r.ang || 0, tgt = Math.ceil(cur / 360) * 360 + 1800 + (res === 'Z' ? 180 : 0);
+    const rs = document.querySelector('.cres'); if (rs) rs.textContent = '…';
+    w.classList.remove('toss'); void w.offsetWidth; w.classList.add('toss'); el.style.transition = 'transform 1.2s cubic-bezier(.2,.6,.25,1)'; el.style.transform = `rotateX(${tgt}deg)`;
+    setTimeout(() => { r.busy = false; r.ang = tgt; r.last = res; dcBuzz(60); render(); }, 1250);
   },
   diceGo: () => {
     const r = ui.dc, el = document.getElementById('dice'); if (!el || r.busy) return; r.busy = true; dcBuzz(40);
@@ -972,13 +973,13 @@ function shTick() {
   const a = cpCtx(), now = a.currentTime;
   while (sh.si < sh.sc.length && sh.base + sh.sc[sh.si].t < now + 1.5) { const b = sh.sc[sh.si], at = sh.base + b.t; if (at >= now - 0.05) { shTone(231.7, at, 0.68, 0.3); } sh.si++; }
   const e = shEl(sh), cur = shLast(sh, e), set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  if (sh.say) { while (sh.ai < sh.sc.length + 1) { const lv = sh.ai === 0 ? 1 : (sh.sc[sh.ai - 1].end ? sh.sc[sh.ai - 1].l + 1 : 0), tt = sh.ai === 0 ? SH0 + 1 : sh.sc[sh.ai - 1].t + 1; if (e < tt) break; if (lv && lv <= 21) shSay('Level ' + lv); sh.ai++; } }
+  if (sh.say) { while (sh.ai < sh.sc.length + 1) { const b = sh.ai === 0 ? { l: 1, s: 0, t: SH0 } : sh.sc[sh.ai - 1], tt = b.t + (sh.ai === 0 ? 1 : 0.8); if (e < tt) break; if (e < tt + 1.5) shSay(b.s ? `Level ${b.l}, Bahn ${b.s}` : 'Level 1', b.l >= 12); sh.ai++; } }
   if (e < SH0) { set('shL', 'Start in ' + Math.ceil(SH0 - e)); set('shN', ''); }
   else { const n = SH_N[cur.l - 1]; set('shL', cur.s === 0 ? 'Level 1 · Los!' : `Level ${cur.l} · Bahn ${cur.s}/${n}`); set('shN', `${shSpeed(cur.s === n && cur.l < 21 ? cur.l + 1 : cur.l).toFixed(1).replace('.', ',')} km/h`); }
   set('shT', cpFmt(Math.floor(Math.max(0, e - SH0))));
   if (sh.si >= sh.sc.length && e > sh.sc[sh.sc.length - 1].t + 2) shStop();
 }
-const shSay = t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'de-AT'; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { } };
+const shSay = (t, fast) => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'de-AT'; u.rate = fast ? 1.25 : 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { } };
 function shStop() { const sh = ui.sh; if (!sh) return; const cur = shLast(sh, shEl(sh)); sh.fin = cur; sh.phase = 'done'; sh.order.forEach(id => { if (!sh.out[id]) sh.out[id] = { l: cur.l, s: cur.s }; }); clearInterval(shTimer); shTimer = null; try { shG && shG.disconnect(); } catch (e) { } shG = null; try { shWake && shWake.release(); } catch (e) { } try { speechSynthesis.cancel(); } catch (e) { } try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch (e) { } if (/\/shuttle$/.test(location.hash)) render(); }
 function Shuttle(c) {
   let sh = ui.sh; if (sh && sh.cid !== c.id) sh = null; const back = `c/${c.id}/sport`;
@@ -995,7 +996,7 @@ function Shuttle(c) {
   if (sh.phase === 'ready') return `${topBar('Shuttle Run', c.name, back)}<main>
     <div class="cpT">Bereit</div><p class="muted small" style="text-align:center">${sh.order.length} Läufer:innen. Nach „Start“ kommen 3 Vorbereitungstöne, dann der Startton.</p>
     <div class="card"><b>Angaben zum Test</b><ul class="muted small" style="padding-left:18px">${SH_INFO.map(t => `<li>${t}</li>`).join('')}</ul>
-    <button class="btn sec" ${A('shSay')}>${sh.say ? '✓' : '✗'} Level ansagen (Sprachausgabe): ${sh.say ? 'an' : 'aus'}</button>
+    <button class="btn sec" ${A('shSay')}>${sh.say ? '✓' : '✗'} Ansage nach jedem Ton (Level, Bahn): ${sh.say ? 'an' : 'aus'}</button>
     <button class="btn sec" ${A('shRead')}>🔈 Erklärung vorlesen</button>
     <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Level-Tabelle und VO2max</button></div>
     <div class="card">${sh.order.map(id => `<div class="cprow"><div class="cpb" style="opacity:.65"><span>${names(id)}</span></div></div>`).join('')}</div>
@@ -1005,7 +1006,7 @@ function Shuttle(c) {
     return `${topBar('Shuttle Run', c.name, back)}<main>
     <div class="cpT" id="shL" style="font-size:34px"> </div><div class="muted" id="shN" style="text-align:center"></div><div class="muted small" id="shT" style="text-align:center">0:00</div>
     <p class="muted small" style="text-align:center">Tippe den Namen, wenn die Person ausscheidet. Gespeichert wird die zuletzt erreichte Bahn.</p>
-    <div class="card">${act.map(id => `<div class="cprow"><button class="cpb" ${A('shOut', id)}><span>${names(id)}</span><b>raus</b></button></div>`).join('')}${outs.map(id => `<div class="cprow"><button class="cpb" style="opacity:.55" ${A('shUndo', id)}><span>${names(id)}</span><b>${fm(sh.out[id])} ↩</b></button></div>`).join('')}</div>
+    <div class="card">${act.map(id => `<div class="cprow"><button class="cpb" ${A('shOut', id)}><span>${names(id)}</span><b>raus</b></button></div>`).join('')}${outs.map(id => `<div class="cpd"><div class="cpn"><span>${names(id)}</span><b>${fm(sh.out[id])}</b></div><div class="cpq"><button class="cpm" ${A('shAdj', { s: id, d: -1 })}>−1 Bahn</button><button class="cpm" ${A('shAdj', { s: id, d: 1 })}>+1 Bahn</button><button class="cpm" ${A('shUndo', id)}>↩ Rennen</button></div></div>`).join('')}</div>
     <button class="btn sec" ${A('shEnd')}>Test beenden</button><button class="btn danger" ${A('shCancel')}>Abbrechen (nichts speichern)</button></main>`;
   }
   return `${topBar('Shuttle Run', c.name, back)}<main>
