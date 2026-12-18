@@ -65,13 +65,17 @@ const actions = {
   menu: () => {
     const c = curClass(), it = [];
     if (c) { it.push(['Klasse bearbeiten', 'nav', `c/${c.id}/edit`], ['Excel dieser Klasse (alle Noten)', 'exportXlsx', c.id]); if (isPast(c)) it.push([c.unlocked ? 'Wieder sperren (nur Ansicht)' : 'Zur Bearbeitung freigeben', 'unlock', c.id]); }
-    else it.push(['Sicherung speichern', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set']);
+    else it.push(['Schulliste', 'plOpen'], ['Sicherung speichern', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set']);
     overlay(`<h2>Menü</h2>${it.map(([l, a, p]) => `<button class="btn sec" ${A(a, p)}>${l}</button>`).join('')}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); });
   },
   editDesc: id => { const d = discOf(id); openFormSheet(`<h2>Testbeschreibung</h2><p class="muted small">${esc(d.n)}: kurz beschreiben, wie der Test durchgeführt wird. Leer lassen und OK löscht die Beschreibung.</p><textarea name="t" rows="8">${esc(descOf(d))}</textarea>`, v => { db.desc = db.desc || {}; const t = v('t').trim(); if (t) db.desc[id] = t; else delete db.desc[id]; save(); render(); }); },
   ceTab: ({ v }) => { ui.ce = v; render(); },
   unlock: id => { const c = cls(id); c.unlocked = !c.unlocked; save(); toast(c.unlocked ? 'Zur Bearbeitung freigegeben' : 'Wieder gesperrt (nur Ansicht)'); render(); },
-  bdays: () => { const l = birthdays(db.classes.filter(c => (c.year || curSY()) === selSY())); overlay(`<h2>Geburtstage heute</h2>${l.length ? l.map(x => `<div class="dl"><span>${esc(x.n)} (${esc(x.c)})</span><b>${x.age} Jahre</b></div>`).join('') : '<p class="muted">Heute hat niemand Geburtstag.</p>'}<p class="muted small">Tippen außerhalb schließt.</p>`); },
+  bdays: () => {
+    const l = birthdays(db.classes.filter(c => (c.year || curSY()) === selSY())), own = l.filter(x => x.own), oth = l.filter(x => !x.own);
+    const row = x => `<div class="dl"><span>${esc(x.n)} (${esc(x.c)})</span><b>${x.age} Jahre</b></div>`;
+    overlay(`<h2>Geburtstage heute</h2><h3>Meine Klassen</h3>${own.length ? own.map(row).join('') : '<p class="muted">In deinen Klassen hat heute niemand Geburtstag.</p>'}${oth.length ? `<h3 style="margin-top:14px">Weitere aus der Schulliste</h3>${oth.map(row).join('')}` : ''}${!own.length && !oth.length ? '<p class="muted">Heute hat niemand Geburtstag.</p>' : ''}<p class="muted small">Tippen außerhalb schließt.</p>`);
+  },
   attPick: () => { const l = sortCls(db.classes.filter(c => (c.year || curSY()) === selSY() && !c.arch)); overlay(`<h2>Anwesenheit für …</h2>${l.map(c => `<button class="btn sec" ${A('attOpen', c.id)}>${esc(c.name)}</button>`).join('') || '<p class="muted">Keine Klasse in diesem Schuljahr.</p>'}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); }); },
   attOpen: id => { const c = cls(id); ui.att.subj = subjs(c)[0]; ui.att.tab = 'in'; ui.att.date = todayStr(); ui.as.sid = null; nav('c/' + id + '/att'); },
   backupAll: async () => {
@@ -463,6 +467,8 @@ function buildClassSheets(wb, c, pre) {
     groups.unshift(['', 2]);
     mkSheet(wb, { name: 'Sport Einzelwerte', title: head('Sport – alle Disziplinen (gelb = Pizza-Wertung)'), groups, headers, grade: gradeIdx,
       rows: c.st.map(s => [s.n, s.s, ...CATS.flatMap(k => cols.filter(x => x.k === k.id).flatMap(x => x.cells(s)))]) });
+    if (c.mt && c.mt.length) mkSheet(wb, { name: 'Mittester', title: head('Sport – Mittester:innen (nicht in der Klasse)'), groups: [['', 4], ...groups.slice(1)], headers: ['Name', 'M/W', 'Klasse', 'Geb.datum', ...headers.slice(2)], grade: gradeIdx.map(i => i + 2),
+      rows: c.mt.map(s => [s.n, s.s, s.k || '', s.b ? fmtDate(s.b) : '', ...CATS.flatMap(k => cols.filter(x => x.k === k.id).flatMap(x => x.cells(s)))]) });
   }
   GK.filter(k => has(c, k)).forEach(k => {
     const ex = G(c, k).ex.filter(e => e.type !== 'plus' && (!sm || e.sem === sm)); const gi = []; ex.forEach((e, i) => gi.push(2 + 2 * i + 1)); const base = 2 + ex.length * 2; gi.push(base + 1, base + 2, base + 3);
@@ -545,12 +551,13 @@ function Cooper(c) {
   const back = `c/${c.id}/sport`;
   if (!cp) cp = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] };
   if (cp.phase === 'pick') {
+    const mt = (c.mt || []).length;
     return `${topBar('Cooper-Test zählen', c.name, back)}<main>
-      <p class="muted">Wer läuft gerade? Nur diese Schüler:innen werden angezeigt.</p>
-      <div class="row"><button class="btn sec" ${A('cpAll', 1)}>Alle</button><button class="btn sec" ${A('cpAll', 0)}>Keine</button></div>
-      <div class="card">${c.st.map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
-      <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Weiter (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
-      <p class="muted small">Danach startest du den 12-Minuten-Timer mit einem eigenen Start-Knopf. Töne bei 6 Minuten und 1 Minute Rest, zum Schluss eine Tröte. Ton am Handy einschalten, Bildschirm bleibt an.</p></main>`;
+      <p class="muted small">12-Minuten-Timer mit eigenem Start-Knopf. Töne bei 6 Minuten und 1 Minute Rest, zum Schluss eine Tröte. Ton am Handy einschalten, Bildschirm bleibt an.</p>
+      <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Cooper-Test starten (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
+      <p class="muted">Wer läuft mit?</p>
+      <div class="row"><button class="btn sec" ${A('cpAll', 1)}>Alle</button><button class="btn sec" ${A('cpAll', 0)}>Keiner</button><button class="btn sec" ${A('cpAll', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
+      <div class="card">${allSt(c).map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div></main>`;
   }
   setTimeout(cpEnsure, 0);
   const run = cp.phase === 'run', ready = cp.phase === 'ready', names = id => esc(stud(c, id).n);
@@ -568,11 +575,11 @@ function Cooper(c) {
 Object.assign(actions, {
   cpOpen: () => { nav(`c/${curClass().id}/cooper`); },
   cpSel: id => { const c = curClass(); const d = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = d.sel.includes(id) ? d.sel.filter(x => x !== id) : [...d.sel, id]; render(); },
-  cpAll: v => { const c = curClass(); const d = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v ? c.st.map(s => s.id) : []; render(); },
+  cpAll: v => { const c = curClass(); const d = ui.cpDraft = ui.cpDraft && ui.cpDraft.cid === c.id ? ui.cpDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v === 2 ? [...new Set(d.sel.concat((c.mt || []).map(s => s.id)))] : v ? c.st.map(s => s.id).concat(d.sel.filter(id => (c.mt || []).some(m => m.id === id))) : []; render(); },
   cpStart: () => {
     const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
     const d = ui.cpDraft; if (!d || !d.sel.length) return;
-    ui.cp = { cid: c.id, sm: sem() || 1, phase: 'ready', end: 0, order: c.st.filter(s => d.sel.includes(s.id)).map(s => s.id), laps: {}, q: {}, f6: 0, f1: 0, f0: 0 }; ui.cpDraft = null; cpSave(); render();
+    ui.cp = { cid: c.id, sm: sem() || 1, phase: 'ready', end: 0, order: allSt(c).filter(s => d.sel.includes(s.id)).map(s => s.id), laps: {}, q: {}, f6: 0, f1: 0, f0: 0 }; ui.cpDraft = null; cpSave(); render();
   },
   cpBack: () => { const cp = ui.cp; ui.cpDraft = { cid: cp.cid, phase: 'pick', sel: cp.order.slice() }; ui.cp = null; cpSave(); render(); },
   cpGo: () => {
@@ -850,12 +857,22 @@ Object.assign(actions, {
 try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { }
 
 /* ---- Würfel & Münze ---- */
+const COIN_K = '<svg viewBox="0 0 100 100"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4cf6a"/><stop offset="1" stop-color="#b57f1a"/></linearGradient></defs><circle cx="50" cy="50" r="45" fill="none" stroke="#9a6a14" stroke-width="2"/><circle cx="50" cy="50" r="42" fill="none" stroke="#c78d20" stroke-width=".8" stroke-dasharray="1.5 2.5"/><path d="M27 82 L33 67 C27 62 25 52 28 44 C26 33 32 22 44 19 C55 16 66 21 69 31 C70 35 71 38 73 42 L77 49 C77.5 50 77 51 75.5 51.5 L72 52.5 C73 54 73 55.5 71.5 56.5 L72.5 59.5 C72.8 60.5 72 61.2 71 61.5 L71.5 64 C71.5 65 70.5 65.5 69.5 65.8 C69.8 68.5 68 71 64 72 L62 74 L63 79 L74 84 L74 86 L27 86 Z" fill="url(#hg)" stroke="#7a500c" stroke-width="1.6" stroke-linejoin="round"/><path d="M44 21 C40 27 41 34 36 38 M50 20 C47 26 48 33 43 37 M56 20.5 C54 25 55 30 50 34 M33 29 C34 34 32 38 30 42" fill="none" stroke="#7a500c" stroke-width="1.1" stroke-linecap="round"/><path d="M60 41 Q64 38.5 68 41" fill="none" stroke="#7a500c" stroke-width="1.3" stroke-linecap="round"/><circle cx="64.5" cy="43" r="1.5" fill="#5a3a08"/><path d="M42 48 C39 47 37 50 39 53 C41 55 44 53 43 50" fill="none" stroke="#7a500c" stroke-width="1.2"/><path d="M66.5 63.5 C68 64 69 64 70 63.8" fill="none" stroke="#7a500c" stroke-width=".9"/></svg>', COIN_Z = '<svg viewBox="0 0 100 100"><defs><linearGradient id="zg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa0aa"/></linearGradient></defs><circle cx="50" cy="50" r="45" fill="none" stroke="#6d717a" stroke-width="2"/><circle cx="50" cy="50" r="42" fill="none" stroke="#8a8f99" stroke-width=".8" stroke-dasharray="1.5 2.5"/><polygon points="22.0,47.0 23.3,50.2 26.8,50.5 24.1,52.7 24.9,56.0 22.0,54.2 19.1,56.0 19.9,52.7 17.2,50.5 20.7,50.2" fill="#8a8f99"/><polygon points="78.0,47.0 79.3,50.2 82.8,50.5 80.1,52.7 80.9,56.0 78.0,54.2 75.1,56.0 75.9,52.7 73.2,50.5 76.7,50.2" fill="#8a8f99"/><text x="52" y="69" text-anchor="middle" font-size="58" font-weight="900" font-family="Georgia,serif" fill="#4d5158" opacity=".55">1</text><text x="50" y="67" text-anchor="middle" font-size="58" font-weight="900" font-family="Georgia,serif" fill="url(#zg)" stroke="#5d616a" stroke-width="1.2" paint-order="stroke">1</text></svg>';
+let dcNoise = null;
+function dcSnd(kind) {
+  const a = cpCtx(); if (!a) return; const T = a.currentTime;
+  if (!dcNoise) { dcNoise = a.createBuffer(1, a.sampleRate * 0.1, a.sampleRate); const d = dcNoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); }
+  const click = (t, f, v) => { const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(); s.buffer = dcNoise; fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = 1.2; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); s.connect(fl); fl.connect(g); g.connect(a.destination); s.start(t); s.stop(t + 0.09); };
+  const ping = (t, f, v, d) => { [1, 2.76, 5.4].forEach((m, k) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f * m; g.gain.setValueAtTime(v / (k + 1), t); g.gain.exponentialRampToValueAtTime(0.0005, t + d / (k + 1)); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.05); }); };
+  if (kind === 'dice') { for (let i = 0; i < 14; i++) click(T + i * 0.055 + Math.random() * 0.02, 900 + Math.random() * 2200, 0.7 * (1 - i / 22)); click(T + 0.85, 600, 0.9); click(T + 0.93, 1400, 0.6); }
+  else { ping(T, 3100, 0.35, 0.5); [0.95, 1.12, 1.22, 1.28].forEach((d, k) => ping(T + d, 2600 + k * 140, 0.28 / (k + 1) + 0.05, 0.28)); }
+}
 function DiceCoin(c) {
   const r = ui.dc = ui.dc || { mode: 'coin', n: 1, sides: 6, cnt: { K: 0, Z: 0 }, last: null };
   const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const face = v => r.sides === 6 && v ? `<div class="die">${Array.from({ length: 9 }, (_, i) => `<i class="${pips[v].includes(i) ? 'p' : ''}"></i>`).join('')}</div>` : `<div class="die dn">${v || '?'}</div>`;
   let main;
-  if (r.mode === 'coin') main = `<div class="cwrap" id="cwrap" ${A('coinGo')}><div class="ci" id="coin" style="transform:rotateX(${r.ang || 0}deg)"><div class="cf cfk"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#9a6a14" stroke-width="2.5"/><circle cx="50" cy="50" r="40" fill="none" stroke="#9a6a14" stroke-width="1" stroke-dasharray="2 3"/><path d="M36 82 L38 71 C29 66 27 55 32 47 C29 38 34 27 46 24 C58 20 71 26 72 38 L79 50 L72 53 L73 58 L70 62 L72 66 L66 70 C68 74 64 77 60 76 L60 82 Z" fill="#c78d20" stroke="#8a5d0e" stroke-width="2" stroke-linejoin="round"/><circle cx="60" cy="40" r="2" fill="#6b4710"/></svg></div><div class="cf cfz"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#6d717a" stroke-width="2.5"/><circle cx="50" cy="50" r="40" fill="none" stroke="#6d717a" stroke-width="1" stroke-dasharray="2 3"/><text x="50" y="66" text-anchor="middle" font-size="52" font-weight="800" font-family="Georgia,serif" fill="#4d5158">1</text><text x="50" y="82" text-anchor="middle" font-size="9" font-weight="700" fill="#4d5158" letter-spacing="2">EURO</text></svg></div></div></div><p class="cres">${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : 'Tippen oder werfen'}</p><button class="rbtn" ${A('coinGo')}>WERFEN</button>`;
+  if (r.mode === 'coin') main = `<div class="cwrap" id="cwrap" ${A('coinGo')}><div class="ci" id="coin" style="transform:rotateX(${r.ang || 0}deg)"><div class="cf cfk">${COIN_K}</div><div class="cf cfz">${COIN_Z}</div></div></div></div><p class="cres">${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : 'Tippen oder werfen'}</p><button class="rbtn" ${A('coinGo')}>WERFEN</button>`;
   else main = `<div class="dice" id="dice">${(r.vals || Array(r.n).fill(0)).map(face).join('')}</div><button class="rbtn" ${A('diceGo')}>WÜRFELN</button>${r.vals && r.n > 1 ? `<p class="muted">Summe: <b>${r.vals.reduce((a, b) => a + b, 0)}</b></p>` : ''}${chips([[1, '1 Würfel'], [2, '2 Würfel'], [3, '3 Würfel'], [4, '4 Würfel']], r.n, 'dcN')}${chips([[6, 'W6'], [12, 'W12'], [20, 'W20']], r.sides, 'dcS')}`;
   return `${topBar('Würfel & Münze', c.name, `c/${c.id}`)}<main style="align-items:center">${chips([['coin', 'Münze'], ['dice', 'Würfel']], r.mode, 'dcMode')}${main}</main>`;
 }
@@ -865,14 +882,14 @@ Object.assign(actions, {
   dcN: ({ v }) => { ui.dc.n = +v; ui.dc.vals = null; render(); },
   dcS: ({ v }) => { ui.dc.sides = +v; ui.dc.vals = null; render(); },
   coinGo: () => {
-    const r = ui.dc, el = document.getElementById('coin'), w = document.getElementById('cwrap'); if (!el || r.busy) return; r.busy = true; dcBuzz(30);
+    const r = ui.dc, el = document.getElementById('coin'), w = document.getElementById('cwrap'); if (!el || r.busy) return; r.busy = true; dcBuzz(30); dcSnd('coin');
     const res = Math.random() < .5 ? 'K' : 'Z', cur = r.ang || 0, tgt = Math.ceil(cur / 360) * 360 + 1800 + (res === 'Z' ? 180 : 0);
     const rs = document.querySelector('.cres'); if (rs) rs.textContent = '…';
     w.classList.remove('toss'); void w.offsetWidth; w.classList.add('toss'); el.style.transition = 'transform 1.2s cubic-bezier(.2,.6,.25,1)'; el.style.transform = `rotateX(${tgt}deg)`;
     setTimeout(() => { r.busy = false; r.ang = tgt; r.last = res; dcBuzz(60); render(); }, 1250);
   },
   diceGo: () => {
-    const r = ui.dc, el = document.getElementById('dice'); if (!el || r.busy) return; r.busy = true; dcBuzz(40);
+    const r = ui.dc, el = document.getElementById('dice'); if (!el || r.busy) return; r.busy = true; dcBuzz(40); dcSnd('dice');
     const roll = () => Array.from({ length: r.n }, () => 1 + Math.floor(Math.random() * r.sides)), fin = roll(); let k = 0;
     el.classList.add('shake');
     const iv = setInterval(() => { r.vals = roll(); el.innerHTML = r.vals.map(v => r.sides === 6 ? `<div class="die">${Array.from({ length: 9 }, (_, i) => `<i class="${({ 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] })[v].includes(i) ? 'p' : ''}"></i>`).join('')}</div>` : `<div class="die dn">${v}</div>`).join(''); if (++k > 9) { clearInterval(iv); r.vals = fin; r.busy = false; dcBuzz(60); render(); } }, 80);
@@ -891,11 +908,12 @@ const seatNm = n => { const p = String(n).trim().split(/\s+/); return `${esc(p[0
 function seatGrid(c, s, sel) {
   const st = id => c.st.find(x => x.id === id);
   const cells = [];
-  for (let r = 0; r < s.rows; r++) for (let k = 0; k < s.cols; k++) {
+  for (let r = s.rows - 1; r >= 0; r--) for (let k = 0; k < s.cols; k++) {
     const i = r * s.cols + k, id = s.pl[i], x = id && st(id), gap = s.gap && k > 0 && k % s.gap === 0;
-    cells.push(`<div class="seat ${x ? 'f' : ''} ${sel && sel.t === 's' && sel.i === i ? 'sel' : ''} ${x && x.s === 'W' ? 'w' : ''}" style="${gap ? 'margin-left:14px' : ''}" ${A('seatTap', i)}>${x ? seatNm(x.n) : ''}</div>`);
+    if (gap) cells.push('<div></div>');
+    cells.push(`<div class="seat ${x ? 'f' : ''} ${sel && sel.t === 's' && sel.i === i ? 'sel' : ''} ${x && x.s === 'W' ? 'w' : ''}" ${A('seatTap', i)}>${x ? seatNm(x.n) : ''}</div>`);
   }
-  return `<div class="seatgrid" style="grid-template-columns:repeat(${s.cols},minmax(0,1fr))">${cells.join('')}</div>`;
+  return `<div class="seatgrid" style="grid-template-columns:${Array.from({ length: s.cols }, (_, k) => (s.gap && k > 0 && k % s.gap === 0 ? '12px ' : '') + 'minmax(0,1fr)').join(' ')}">${cells.join('')}</div>`;
 }
 function Seat(c) {
   const s = seatInit(c), sel = ui.seatSel, placed = new Set(s.pl.filter(Boolean)), rest = c.st.filter(x => !placed.has(x.id)).sort((a, b) => a.n.localeCompare(b.n, 'de'));
@@ -903,9 +921,9 @@ function Seat(c) {
     <div class="card seatset"><label>Reihen <input type="number" inputmode="numeric" min="1" max="12" data-seat="rows" value="${s.rows}"></label><label>Plätze je Reihe <input type="number" inputmode="numeric" min="1" max="12" data-seat="cols" value="${s.cols}"></label>
     <label>Gang nach jeder <select data-seat="gap">${[[0, 'kein Gang'], [2, '2. Spalte'], [3, '3. Spalte'], [4, '4. Spalte']].map(([v, l]) => `<option value="${v}" ${s.gap === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <div class="row"><button class="btn" ${A('seatRand')}>Zufällig verteilen</button><button class="btn sec" ${A('seatAbc')}>Alphabetisch</button></div>
-    <div class="board">Tafel / Lehrer:in</div>
     ${seatGrid(c, s, sel)}
-    <p class="muted small">Platz antippen, dann einen zweiten Platz antippen: die beiden tauschen. Oder zuerst eine Person aus der Liste unten antippen und dann den Platz.</p>
+    <div class="board">Tafel / Lehrertisch</div>
+    <p class="muted small">Die erste Reihe ist direkt beim Lehrertisch (unten), von dort wird auch beim alphabetischen Verteilen gesetzt. Platz antippen, dann einen zweiten Platz antippen: die beiden tauschen. Oder zuerst eine Person aus der Liste unten antippen und dann den Platz.</p>
     ${rest.length ? `<h3>Noch ohne Platz</h3><div class="seatrest">${rest.map(x => `<button class="chip ${sel && sel.t === 'p' && sel.id === x.id ? 'on' : ''}" ${A('seatPick', x.id)}>${esc(x.n)}</button>`).join('')}</div>` : ''}
     <div class="row"><button class="btn sec" ${A('seatClear')}>Leeren</button><button class="btn sec" ${A('seatPrint')}>Drucken</button></div></main>`;
 }
@@ -920,9 +938,9 @@ Object.assign(actions, {
   seatAbc: () => { const c = curClass(), s = seatInit(c), ids = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de')).map(x => x.id); s.pl = s.pl.map((_, i) => ids[i] || null); ui.seatSel = null; save(); render(); },
   seatClear: () => { const c = curClass(), s = seatInit(c); s.pl = s.pl.map(() => null); ui.seatSel = null; save(); render(); },
   seatPrint: () => { const c = curClass(), s = seatInit(c), st = id => c.st.find(x => x.id === id);
-    let t = '<table style="width:100%;border-collapse:separate;border-spacing:8px"><tr>'; t = `<h2 style="text-align:center">Sitzplan ${esc(c.name)}</h2><div style="text-align:center;border:2px solid #333;padding:6px;margin:0 auto 12px;width:40%">Tafel</div>` + t.slice(t.indexOf('<table'));
-    for (let r = 0; r < s.rows; r++) { if (r) t += '<tr>'; for (let k = 0; k < s.cols; k++) { const x = st(s.pl[r * s.cols + k]), gap = s.gap && k > 0 && k % s.gap === 0; t += `<td style="border:1.5px solid #333;border-radius:6px;height:64px;text-align:center;font-size:13px;${gap ? 'border-left-width:1.5px;' : ''}">${x ? seatNm(x.n) : ''}</td>${s.gap && (k + 1) % s.gap === 0 && k + 1 < s.cols ? '<td style="width:20px"></td>' : ''}`; } t += '</tr>'; }
-    t += '</table>'; wkPrint(t, true); }
+    let t = '<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:8px"><tr>'; t = `<h2 style="text-align:center">Sitzplan ${esc(c.name)}</h2>` + t.slice(t.indexOf('<table'));
+    for (let r0 = 0; r0 < s.rows; r0++) { const r = s.rows - 1 - r0; if (r0) t += '<tr>'; for (let k = 0; k < s.cols; k++) { const x = st(s.pl[r * s.cols + k]), gap = s.gap && k > 0 && k % s.gap === 0; t += `<td style="border:1.5px solid #333;border-radius:6px;height:64px;text-align:center;font-size:13px;${gap ? 'border-left-width:1.5px;' : ''}">${x ? seatNm(x.n) : ''}</td>${s.gap && (k + 1) % s.gap === 0 && k + 1 < s.cols ? '<td style="width:20px"></td>' : ''}`; } t += '</tr>'; }
+    t += '</table><div style="text-align:center;border:2px solid #333;padding:6px;margin:12px auto 0;width:40%">Tafel / Lehrertisch</div>'; wkPrint(t, true); }
 });
 document.addEventListener('change', e => {
   const el = e.target.closest && e.target.closest('[data-seat]'); if (!el) return; const c = curClass(); if (!c) return; const s = seatInit(c), k = el.dataset.seat, v = Math.max(k === 'gap' ? 0 : 1, Math.min(12, Math.round(+el.value) || 0));
@@ -984,30 +1002,31 @@ function shStop() { const sh = ui.sh; if (!sh) return; const cur = shLast(sh, sh
 function Shuttle(c) {
   let sh = ui.sh; if (sh && sh.cid !== c.id) sh = null; const back = `c/${c.id}/sport`;
   if (!sh) sh = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] };
-  if (sh.phase === 'pick') return `${topBar('Shuttle Run', c.name, back)}<main>
-    <p class="muted">Wer läuft mit? Nur diese Schüler:innen werden angezeigt.</p>
-    <div class="row"><button class="btn sec" ${A('shAll', 1)}>Alle</button><button class="btn sec" ${A('shAll', 0)}>Keine</button></div>
-    <div class="card">${c.st.map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
-    <button class="btn" ${A('shStart')} ${sh.sel.length ? '' : 'disabled'}>Weiter (${sh.sel.length})</button>
+  if (sh.phase === 'pick') { const mt = (c.mt || []).length; return `${topBar('Shuttle Run', c.name, back)}<main>
+    <p class="muted small">20-m-Pendellauf, Level 1 mit 8,0 km/h, jedes Level +0,5 km/h (21 Level). Töne und Zeiten sind der Original-Aufnahme nachgebaut, der Ton wird in der App erzeugt. Ton am Handy einschalten.</p>
+    <button class="btn" ${A('shStart')} ${sh.sel.length ? '' : 'disabled'}>Shuttle Run starten (${sh.sel.length})</button>
     <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Erklärung, Level-Tabelle, VO2max</button>
-    <p class="muted small">20-m-Pendellauf, Level 1 mit 8,0 km/h, jedes Level +0,5 km/h (21 Level). Töne und Zeiten sind der Original-Aufnahme nachgebaut, der Ton wird in der App erzeugt. Ton am Handy einschalten.</p></main>`;
+    <p class="muted">Wer läuft mit?</p>
+    <div class="row"><button class="btn sec" ${A('shAll', 1)}>Alle</button><button class="btn sec" ${A('shAll', 0)}>Keiner</button><button class="btn sec" ${A('shAll', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
+    <div class="card">${allSt(c).map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div></main>`; }
   setTimeout(() => { if (ui.sh && ui.sh.phase === 'run' && !shTimer) { shTimer = setInterval(shTick, 100); } }, 0);
   const names = id => esc(stud(c, id).n), fm = o => `${o.l}/${o.s}`;
   if (sh.phase === 'ready') return `${topBar('Shuttle Run', c.name, back)}<main>
-    <div class="cpT">Bereit</div><p class="muted small" style="text-align:center">${sh.order.length} Läufer:innen. Nach „Start“ kommen 3 Vorbereitungstöne, dann der Startton.</p>
+    <div class="cpT">Bereit</div><button class="btn" ${A('shGo')}>▶ Start</button><p class="muted small" style="text-align:center">${sh.order.length} Läufer:innen. Nach „Start“ kommen 3 Vorbereitungstöne, dann der Startton.</p>
     <div class="card"><b>Angaben zum Test</b><ul class="muted small" style="padding-left:18px">${SH_INFO.map(t => `<li>${t}</li>`).join('')}</ul>
     <button class="btn sec" ${A('shSay')}>${sh.say ? '✓' : '✗'} Ansage nach jedem Ton (Level, Bahn): ${sh.say ? 'an' : 'aus'}</button>
     <button class="btn sec" ${A('shRead')}>🔈 Erklärung vorlesen</button>
     <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Level-Tabelle und VO2max</button></div>
     <div class="card">${sh.order.map(id => `<div class="cprow"><div class="cpb" style="opacity:.65"><span>${names(id)}</span></div></div>`).join('')}</div>
-    <button class="btn" ${A('shGo')}>▶ Start</button><button class="btn sec" ${A('shBack')}>Zurück zur Auswahl</button></main>`;
+    <button class="btn sec" ${A('shBack')}>Zurück zur Auswahl</button></main>`;
   if (sh.phase === 'run') {
     const act = sh.order.filter(id => !sh.out[id]), outs = sh.order.filter(id => sh.out[id]);
     return `${topBar('Shuttle Run', c.name, back)}<main>
     <div class="cpT" id="shL" style="font-size:34px"> </div><div class="muted" id="shN" style="text-align:center"></div><div class="muted small" id="shT" style="text-align:center">0:00</div>
+    <button class="btn" style="background:#c0392b" ${A('shEnd')}>■ Stopp</button>
     <p class="muted small" style="text-align:center">Tippe den Namen, wenn die Person ausscheidet. Gespeichert wird die zuletzt erreichte Bahn.</p>
     <div class="card">${act.map(id => `<div class="cprow"><button class="cpb" ${A('shOut', id)}><span>${names(id)}</span><b>raus</b></button></div>`).join('')}${outs.map(id => `<div class="cpd"><div class="cpn"><span>${names(id)}</span><b>${fm(sh.out[id])}</b></div><div class="cpq"><button class="cpm" ${A('shAdj', { s: id, d: -1 })}>−1 Bahn</button><button class="cpm" ${A('shAdj', { s: id, d: 1 })}>+1 Bahn</button><button class="cpm" ${A('shUndo', id)}>↩ Rennen</button></div></div>`).join('')}</div>
-    <button class="btn sec" ${A('shEnd')}>Test beenden</button><button class="btn danger" ${A('shCancel')}>Abbrechen (nichts speichern)</button></main>`;
+    <button class="btn danger" ${A('shCancel')}>Abbrechen (nichts speichern)</button></main>`;
   }
   return `${topBar('Shuttle Run', c.name, back)}<main>
     <p class="muted">Test beendet. Werte (Level/Bahn) prüfen, bei Bedarf mit −/+ korrigieren. Der VO2max (ml/kg/min) ist ein geschätzter Richtwert.</p>
@@ -1017,8 +1036,8 @@ function Shuttle(c) {
 Object.assign(actions, {
   shOpen: () => nav(`c/${curClass().id}/shuttle`),
   shSel: id => { const c = curClass(); const d = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = d.sel.includes(id) ? d.sel.filter(x => x !== id) : [...d.sel, id]; render(); },
-  shAll: v => { const c = curClass(); const d = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v ? c.st.map(s => s.id) : []; render(); },
-  shStart: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); const d = ui.shDraft; if (!d || !d.sel.length) return; ui.sh = { cid: c.id, sm: sem() || 1, phase: 'ready', order: c.st.filter(s => d.sel.includes(s.id)).map(s => s.id), out: {}, sc: shBuild(), si: 0, ai: 0, say: true, base: null }; ui.shDraft = null; render(); },
+  shAll: v => { const c = curClass(); const d = ui.shDraft = ui.shDraft && ui.shDraft.cid === c.id ? ui.shDraft : { cid: c.id, phase: 'pick', sel: [] }; d.sel = v === 2 ? [...new Set(d.sel.concat((c.mt || []).map(s => s.id)))] : v ? c.st.map(s => s.id).concat(d.sel.filter(id => (c.mt || []).some(m => m.id === id))) : []; render(); },
+  shStart: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); const d = ui.shDraft; if (!d || !d.sel.length) return; ui.sh = { cid: c.id, sm: sem() || 1, phase: 'ready', order: allSt(c).filter(s => d.sel.includes(s.id)).map(s => s.id), out: {}, sc: shBuild(), si: 0, ai: 0, say: true, base: null }; ui.shDraft = null; render(); },
   shBack: () => { const sh = ui.sh; ui.shDraft = { cid: sh.cid, phase: 'pick', sel: sh.order.slice() }; ui.sh = null; render(); },
   shSay: () => { ui.sh.say = !ui.sh.say; render(); },
   shRead: () => { try { if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; } shSay(SH_INFO.join(' ')); } catch (e) { toast('Sprachausgabe nicht verfügbar'); } },
@@ -1029,7 +1048,7 @@ Object.assign(actions, {
     sh.phase = 'run'; try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { shWake = w; }).catch(() => { }); } catch (e) { }
     render();
   },
-  shOut: id => { const sh = ui.sh; if (!sh || sh.phase !== 'run') return; const cur = shLast(sh, shEl(sh)); sh.out[id] = { l: cur.l, s: cur.s }; try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } if (sh.order.every(x => sh.out[x])) { shStop(); return; } render(); },
+  shOut: id => { const sh = ui.sh; if (!sh || sh.phase !== 'run') return; const cur = shLast(sh, shEl(sh)); sh.out[id] = { l: cur.l, s: cur.s }; try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } render(); },
   shUndo: id => { const sh = ui.sh; if (sh && sh.phase === 'run') { delete sh.out[id]; render(); } },
   shEnd: () => { if (confirm('Test jetzt beenden? Wer noch läuft, bekommt die aktuelle Bahn.')) shStop(); },
   shAdj: ({ s, d }) => { const o = ui.sh.out[s]; let l = o.l, n = o.s + d; if (n < 0) { if (l > 1) { l--; n = SH_N[l - 1]; } else n = 0; } else if (n > SH_N[l - 1]) { if (l < 21) { l++; n = 1; } else n = SH_N[l - 1]; } ui.sh.out[s] = { l, s: n }; render(); },
@@ -1039,5 +1058,152 @@ Object.assign(actions, {
     const sp = S(c, sh.sm); let n = 0;
     sh.order.forEach(id => { const o = sh.out[id]; if (!o || o.s <= 0) return; sp.res[id] = sp.res[id] || {}; sp.res[id].la_shuttle = [...(sp.res[id].la_shuttle || []), `${o.l}/${o.s}`]; stamp(c, sh.sm, id, 'la_shuttle'); n++; });
     ui.sh = null; ui.sport.cat = 'ko'; ui.sport.disc = 'la_shuttle'; save(); toast(n + ' Ergebnis' + (n === 1 ? '' : 'se') + ' übernommen'); nav(`c/${c.id}/sport`);
+  }
+});
+
+/* ---------- Schulliste + Mittester:innen ---------- */
+function plParse(rows) {
+  const out = []; let hd = null, start = 0;
+  const first = (rows[0] || []).map(x => String(x == null ? '' : x).trim().toLowerCase());
+  if (first.some(x => /^(klasse|nachname|vorname|name|familienname|geb|geburt|geschlecht)/.test(x))) {
+    hd = { k: first.findIndex(x => /^klasse/.test(x)), nn: first.findIndex(x => /^(nachname|familienname)/.test(x)), vn: first.findIndex(x => /^vorname/.test(x)), n: first.findIndex(x => /^(name|schüler)/.test(x)), s: first.findIndex(x => /^(geschlecht|sex|m\/w)/.test(x)), b: first.findIndex(x => /^(geb|geburt)/.test(x)) }; start = 1;
+  }
+  rows.slice(start).forEach(r0 => {
+    const r = (r0 || []).map(x => (x == null ? '' : String(x).trim())); if (!r.some(Boolean)) return;
+    let k = '', s = 'M', b = '', name = '';
+    if (hd) {
+      k = hd.k >= 0 ? r[hd.k] : ''; b = hd.b >= 0 && r[hd.b] ? toISO(r[hd.b]) : ''; if (hd.s >= 0 && r[hd.s]) s = /^(w|weiblich|g)$/i.test(r[hd.s]) ? 'W' : 'M';
+      name = hd.nn >= 0 ? [r[hd.nn], hd.vn >= 0 ? r[hd.vn] : ''].filter(Boolean).join(' ') : (hd.n >= 0 ? r[hd.n] : '');
+    } else {
+      const nm = []; r.forEach(x => { if (!x) return; if (/^(m|w|männlich|weiblich|b|g)$/i.test(x)) s = /^(w|weiblich|g)$/i.test(x) ? 'W' : 'M'; else if (/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(x) || /^\d{4}-\d{2}-\d{2}/.test(x)) b = toISO(x); else if (/^\d{1,2}\s?[A-Za-z]{1,3}$/.test(x)) k = x; else if (/^[\d.,]+$/.test(x)) { } else nm.push(x); });
+      name = nm.slice(0, 2).join(' ');
+    }
+    name = name.replace(/\s+/g, ' ').trim(); if (!name) return; k = String(k || '').replace(/\s+/g, '').toUpperCase();
+    out.push({ id: uid(), n: name, s, b, k });
+  });
+  return out;
+}
+Object.assign(actions, {
+  plOpen: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = null; ui.pool.sel = []; nav('pool'); },
+  plFromForm: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'form' }; ui.pool.sel = []; nav('pool'); },
+  mtAdd: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'mt', cid: c.id }; ui.pool.sel = []; nav('pool'); },
+  plSort: ({ v }) => { ui.pool.sort = v; render(); },
+  plPick: () => { document.getElementById('pfile').click(); },
+  plClear: () => { if (!confirm('Schulliste löschen? Klassen und Mittester:innen bleiben unverändert.')) return; db.pool = { list: [], at: todayStr() }; save(); render(); },
+  plJump: i => { const e = document.getElementById('plg_' + i); if (e) e.scrollIntoView({ block: 'start' }); },
+  plTap: id => {
+    const P = ui.pool;
+    if (P.target) { P.sel = P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]; const sc = window.scrollY; render(); window.scrollTo(0, sc); return; }
+    const p = db.pool.list.find(x => x.id === id), cl = sortCls(db.classes.filter(c => (c.year || curSY()) === selSY() && !c.arch));
+    overlay(`<h2>${esc(p.n)}</h2><p class="muted small">${esc(p.k || '')}${p.b ? ' · ' + fmtDate(p.b) : ''}</p>${cl.length ? cl.map(c => `<div class="dl"><b>${esc(c.name)}</b><span><button class="btn sec" ${A('plTo', { p: id, c: c.id, t: 'cl' })}>Klasse</button> <button class="btn sec" ${A('plTo', { p: id, c: c.id, t: 'mt' })}>Mittester:in</button></span></div>`).join('') : '<p class="muted">Keine Klasse angelegt.</p>'}<button class="btn sec" data-k="x">Schließen</button>`, (e, o) => { if (e.target.closest('[data-k="x"]') || e.target.closest('[data-a]')) setTimeout(() => o.remove(), 0); });
+  },
+  plTo: ({ p, c, t }) => { const n = plAdd(cls(c), db.pool.list.filter(x => x.id === p), t); save(); toast(n ? (t === 'mt' ? 'Als Mittester:in übernommen' : 'In die Klasse übernommen') : 'War schon dabei'); },
+  plApply: () => {
+    const P = ui.pool, tg = P.target, l = db.pool.list.filter(x => P.sel.includes(x.id)); let n = 0;
+    if (tg.t === 'form') { l.forEach(p => { if (!ui.form.st.some(x => x.n === p.n && (x.b || '') === (p.b || ''))) { ui.form.st.push({ id: uid(), n: p.n, s: p.s, b: p.b || '' }); n++; } }); ui.form.st.sort(cmpSt); }
+    else { n = plAdd(cls(tg.cid), l, 'mt'); save(); }
+    P.target = null; P.sel = []; toast(n + ' übernommen'); history.back();
+  },
+  mtDel: id => { const c = curClass(), s = (c.mt || []).find(x => x.id === id); if (!s || !confirm(`${s.n} als Mittester:in entfernen? Die Ergebnisse dieser Person werden ebenfalls gelöscht.`)) return; c.mt = c.mt.filter(x => x.id !== id); [1, 2].forEach(m => { const sp = S(c, m); ['res', 'rate', 'bmi', 'tur', 'sw'].forEach(k => { if (sp[k]) delete sp[k][id]; }); }); save(); render(); }
+});
+function plAdd(c, list, t) {
+  let n = 0; if (!c) return 0; c.mt = c.mt || [];
+  list.forEach(p => {
+    if (allSt(c).some(x => x.n === p.n && (x.b || '') === (p.b || ''))) return;
+    if (t === 'mt') c.mt.push({ id: uid(), n: p.n, s: p.s, b: p.b || '', k: p.k || 'extern' }); else c.st.push({ id: uid(), n: p.n, s: p.s, b: p.b || '' });
+    n++;
+  }); return n;
+}
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.id === 'pfile' && t.files[0]) {
+    const file = t.files[0]; let rows;
+    try {
+      if (/\.(csv|txt)$/i.test(file.name)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; rows = tx.split(/\r?\n/).map(l => l.split(sep)); }
+      else { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, dateNF: 'dd.mm.yyyy' }); }
+      const l = plParse(rows); if (!l.length) { toast('Keine Personen gefunden'); }
+      else if (!(db.pool && db.pool.list.length) || confirm(`${l.length} Personen einlesen? Die bisherige Schulliste (${db.pool.list.length}) wird ersetzt.`)) { db.pool = { list: l, at: todayStr() }; save(); toast(l.length + ' Personen eingelesen'); render(); }
+    } catch (x) { toast('Datei konnte nicht gelesen werden'); }
+    t.value = '';
+  } else if (t.id === 'plk') { ui.pool.k = t.value; render(); }
+});
+document.addEventListener('input', e => {
+  const t = e.target; if (t.id !== 'plq' && t.id !== 'plgeb') return;
+  ui.pool[t.id === 'plq' ? 'q' : 'geb'] = t.value; const b = document.getElementById('plbody'); if (b) b.innerHTML = plBody();
+});
+
+/* ---------- 100 m Freistil: Stoppuhr mit Bahnen ---------- */
+let s1Int = null;
+const s1Fmt = ms => { const q = Math.max(0, Math.round(ms / 100)), t = q % 10, s = Math.floor(q / 10); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '.' + t; };
+const s1Parse = str => { str = String(str || '').trim().replace(',', '.'); let m; if ((m = str.match(/^(\d+):(\d{1,2})(?:\.(\d)\d*)?$/))) return (+m[1] * 60 + +m[2]) * 1000 + (m[3] ? +m[3] * 100 : 0); if ((m = str.match(/^(\d+)(?:\.(\d)\d*)?$/))) return +m[1] * 1000 + (m[2] ? +m[2] * 100 : 0); return null; };
+const s1Save = () => { try { if (ui.s1) localStorage.setItem('notenbox.s1', JSON.stringify(ui.s1)); else localStorage.removeItem('notenbox.s1'); } catch (e) { } };
+const s1Lng = L => { const k = Math.floor(100 / L), r = Math.round((100 - k * L) * 10) / 10; return `100 m = ${k} Längen à ${L} m${r ? ' + ' + r + ' m' : ''}`; };
+const s1Cnt = (s1, n) => Object.keys(s1.lane).filter(id => s1.lane[id] === n && s1.order.includes(id)).length;
+function s1Tick() { const s1 = ui.s1; if (!s1 || s1.phase !== 'run') { clearInterval(s1Int); s1Int = null; return; } const e = document.getElementById('s1T'); if (e) e.textContent = s1Fmt(Date.now() - s1.t0); }
+function Swim100(c) {
+  const back = `c/${c.id}/sport`;
+  if (!ui.s1) { try { const j = JSON.parse(localStorage.getItem('notenbox.s1') || 'null'); if (j && j.cid === c.id && !isLocked(c)) ui.s1 = j; } catch (e) { } }
+  let s1 = ui.s1; if (s1 && s1.cid !== c.id) s1 = null;
+  const T = '100 m Freistil';
+  if (!s1) {
+    const d = ui.s1Draft = ui.s1Draft && ui.s1Draft.cid === c.id ? ui.s1Draft : { cid: c.id, sel: [] }; const mt = (c.mt || []).length;
+    return `${topBar(T, c.name, back)}<main>
+    <p class="muted small">Stoppuhr mit Bahnzuweisung (max. 2 pro Bahn). Wer anschlägt, wird angetippt und rutscht mit der Zeit nach unten.</p>
+    <button class="btn" ${A('s1Next')} ${d.sel.length ? '' : 'disabled'}>Weiter: Bahnen zuweisen (${d.sel.length})</button>
+    <p class="muted">Wer schwimmt mit?</p>
+    <div class="row"><button class="btn sec" ${A('s1All', 1)}>Alle</button><button class="btn sec" ${A('s1All', 0)}>Keiner</button><button class="btn sec" ${A('s1All', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
+    <div class="card">${allSt(c).map(s => `<button class="arow ${d.sel.includes(s.id) ? 'on' : ''}" ${A('s1Sel', s.id)}><span>${esc(s.n)}</span><b>${d.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div></main>`;
+  }
+  const nm = id => esc(stud(c, id).n), lb = id => `Bahn ${s1.lane[id]}`;
+  if (s1.phase === 'lanes') {
+    const un = s1.order.filter(id => !s1.lane[id]);
+    return `${topBar(T, c.name, back)}<main>
+    <button class="btn" ${A('s1Go')} ${un.length ? 'disabled' : ''}>▶ Start (${s1.order.length} Schwimmer:innen)</button>
+    <p class="muted small">${un.length ? un.length + ' ohne Bahn. ' : 'Alle haben eine Bahn. '}Max. 2 pro Bahn. Tippe eine zugewiesene Person an, um sie wieder zu lösen.</p>
+    <div class="card"><b>Becken</b><p class="muted small" style="margin:6px 0 4px">Anzahl Bahnen</p><div class="row" style="flex-wrap:wrap">${[1, 2, 3, 4, 5, 6].map(n => `<button class="chip ${s1.nl === n ? 'on' : ''}" ${A('s1Nl', n)}>${n}</button>`).join('')}</div>
+    <p class="muted small" style="margin:10px 0 4px">Länge einer Bahn</p><div class="row" style="flex-wrap:wrap">${[20, 25, 33, 50].map(n => `<button class="chip ${s1.len === n ? 'on' : ''}" ${A('s1Len', n)}>${n} m</button>`).join('')}<button class="chip ${[20, 25, 33, 50].includes(s1.len) ? '' : 'on'}" ${A('s1Len', 0)}>${[20, 25, 33, 50].includes(s1.len) ? 'individuell' : s1.len + ' m (ändern)'}</button></div>
+    <p class="muted small" style="margin-top:8px">${s1Lng(s1.len)}</p></div>
+    <button class="btn sec" ${A('s1Auto')}>Automatisch auf die Bahnen verteilen</button>
+    ${Array.from({ length: s1.nl }, (_, i) => i + 1).map(n => `<div class="card"><b>Bahn ${n}</b> <span class="muted small">(${s1Cnt(s1, n)}/2)</span>${s1.order.filter(id => s1.lane[id] === n).map(id => `<button class="arow on" ${A('s1Unl', id)}><span>${nm(id)}</span><b>✕</b></button>`).join('')}</div>`).join('')}
+    ${un.length ? `<h3>Noch ohne Bahn</h3><div class="card">${un.map(id => `<div class="cpd"><div class="cpn"><span>${nm(id)}</span></div><div class="cpq">${Array.from({ length: s1.nl }, (_, i) => i + 1).map(n => `<button class="cpm" ${A('s1Lane', { s: id, n })} ${s1Cnt(s1, n) >= 2 ? 'disabled style="opacity:.35"' : ''}>${n}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
+    <button class="btn sec" ${A('s1Back')}>Zurück zur Auswahl</button></main>`;
+  }
+  const ord = (a, b) => s1.lane[a] - s1.lane[b] || stud(c, a).n.localeCompare(stud(c, b).n, 'de');
+  const run = s1.phase === 'run', act = s1.order.filter(id => s1.fin[id] == null).sort(ord), dn = s1.order.filter(id => s1.fin[id] != null).sort((a, b) => s1.fin[a] - s1.fin[b]);
+  setTimeout(() => { if (ui.s1 && ui.s1.phase === 'run' && !s1Int) { s1Int = setInterval(s1Tick, 100); } s1Tick(); }, 0);
+  const fr = id => `<div class="cpd"><div class="cpn"><span>${nm(id)} · ${lb(id)}</span><b>${s1.fin[id] != null ? s1Fmt(s1.fin[id]) : '–'}</b></div><div class="cpq"><button class="cpm" ${A('s1Edit', id)}>✎ Zeit ändern</button>${run && s1.fin[id] != null ? `<button class="cpm" ${A('s1Re', id)}>↩ ins Rennen</button>` : ''}</div></div>`;
+  return `${topBar(T, c.name, back)}<main>
+    <p class="muted small" style="text-align:center;margin:0">${s1.nl} ${s1.nl === 1 ? 'Bahn' : 'Bahnen'} · ${s1Lng(s1.len)}</p><div class="cpT" id="s1T">${s1Fmt(run ? Date.now() - s1.t0 : s1.stop)}</div>
+    ${run ? `<button class="btn" style="background:#c0392b" ${A('s1End')}>■ Rennen beenden</button><p class="muted small" style="text-align:center">Tippe den Namen, sobald die Person anschlägt.</p>`
+      : `<p class="muted">Rennen beendet. Zeiten prüfen, bei Bedarf ändern.</p><button class="btn" ${A('s1Fin')}>Fertig: Zeiten übernehmen</button><button class="btn sec" ${A('s1Resume')}>↩ Zurück zum Rennen</button>`}
+    <div class="card">${run ? act.map(id => `<div class="cprow"><button class="cpb" ${A('s1Hit', id)}><span><i class="tag">B${s1.lane[id]}</i> ${nm(id)}</span><b>Ziel</b></button></div>`).join('') : act.map(fr).join('')}${dn.map(fr).join('')}</div>
+    <button class="btn danger" ${A('s1Cancel')}>Abbrechen (nichts speichern)</button></main>`;
+}
+Object.assign(actions, {
+  s1Open: () => nav(`c/${curClass().id}/swim100`),
+  s1Sel: id => { const c = curClass(); const d = ui.s1Draft = ui.s1Draft && ui.s1Draft.cid === c.id ? ui.s1Draft : { cid: c.id, sel: [] }; d.sel = d.sel.includes(id) ? d.sel.filter(x => x !== id) : [...d.sel, id]; render(); },
+  s1All: v => { const c = curClass(); const d = ui.s1Draft = ui.s1Draft && ui.s1Draft.cid === c.id ? ui.s1Draft : { cid: c.id, sel: [] }; const mt = (c.mt || []).map(s => s.id); d.sel = v === 2 ? [...new Set(d.sel.concat(mt))] : v ? c.st.map(s => s.id).concat(d.sel.filter(id => mt.includes(id))) : []; render(); },
+  s1Next: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); const d = ui.s1Draft; if (!d || !d.sel.length) return; ui.s1 = { cid: c.id, sm: sem() || 1, phase: 'lanes', order: allSt(c).filter(s => d.sel.includes(s.id)).map(s => s.id), lane: {}, fin: {}, t0: 0, stop: 0, nl: (db.cfg.s1 || {}).nl || 6, len: (db.cfg.s1 || {}).len || 25 }; ui.s1Draft = null; s1Save(); render(); },
+  s1Back: () => { const s = ui.s1; ui.s1Draft = { cid: s.cid, sel: s.order.slice() }; ui.s1 = null; s1Save(); render(); },
+  s1Lane: ({ s, n }) => { const s1 = ui.s1; if (!s1 || s1Cnt(s1, n) >= 2) return; s1.lane[s] = n; s1Save(); render(); },
+  s1Nl: n => { const s1 = ui.s1; if (!s1) return; s1.nl = n; s1.order.forEach(id => { if (s1.lane[id] > n) delete s1.lane[id]; }); for (let k = 1; k <= n; k++) { const on = s1.order.filter(id => s1.lane[id] === k); on.slice(2).forEach(id => delete s1.lane[id]); } db.cfg.s1 = Object.assign(db.cfg.s1 || {}, { nl: n }); save(); s1Save(); render(); },
+  s1Len: n => { const s1 = ui.s1; if (!s1) return; if (!n) { const v = parseFloat(String(prompt('Länge einer Bahn in Metern', [20, 25, 33, 50].includes(s1.len) ? '' : s1.len) || '').replace(',', '.')); if (!(v > 0 && v <= 200)) return; n = v; } s1.len = n; db.cfg.s1 = Object.assign(db.cfg.s1 || {}, { len: n }); save(); s1Save(); render(); },
+  s1Unl: id => { const s1 = ui.s1; if (!s1) return; delete s1.lane[id]; s1Save(); render(); },
+  s1Auto: () => { const s1 = ui.s1; if (!s1) return; s1.lane = {}; const cap = s1.nl * 2; s1.order.slice(0, cap).forEach((id, i) => { s1.lane[id] = (i % s1.nl) + 1; }); if (s1.order.length > cap) toast('Nur ' + cap + ' Plätze: ' + (s1.order.length - cap) + ' ohne Bahn.'); s1Save(); render(); },
+  s1Go: () => { const s1 = ui.s1; if (!s1 || s1.phase !== 'lanes' || s1.order.some(id => !s1.lane[id])) return; s1.phase = 'run'; s1.t0 = Date.now(); s1.fin = {}; try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { shWake = w; }).catch(() => { }); } catch (e) { } s1Save(); render(); },
+  s1Hit: id => { const s1 = ui.s1; if (!s1 || s1.phase !== 'run' || s1.fin[id] != null) return; s1.fin[id] = Date.now() - s1.t0; try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } s1Save(); render(); },
+  s1Re: id => { const s1 = ui.s1; if (!s1 || s1.phase !== 'run') return; delete s1.fin[id]; s1Save(); render(); },
+  s1Edit: id => {
+    const s1 = ui.s1; if (!s1) return; const v = prompt('Zeit für ' + stud(curClass(), id).n + ' (m:ss.t, z. B. 1:45.3)', s1.fin[id] != null ? s1Fmt(s1.fin[id]) : ''); if (v == null) return;
+    const ms = s1Parse(v); if (ms == null || ms <= 0) return toast('Ungültige Zeit'); s1.fin[id] = ms; s1Save(); render();
+  },
+  s1End: () => { const s1 = ui.s1; if (!s1) return; if (s1.order.some(id => s1.fin[id] == null) && !confirm('Es sind noch nicht alle im Ziel. Rennen trotzdem beenden?')) return; s1.stop = Date.now() - s1.t0; s1.phase = 'done'; clearInterval(s1Int); s1Int = null; try { shWake && shWake.release(); } catch (e) { } s1Save(); render(); },
+  s1Resume: () => { const s1 = ui.s1; if (!s1) return; s1.t0 = Date.now() - s1.stop; s1.phase = 'run'; s1Save(); render(); },
+  s1Cancel: () => { if (!confirm('Abbrechen? Es wird nichts gespeichert.')) return; ui.s1 = null; ui.s1Draft = null; clearInterval(s1Int); s1Int = null; s1Save(); nav(`c/${curClass().id}/sport`); },
+  s1Fin: () => {
+    const s1 = ui.s1, c = curClass(); if (!s1) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
+    const sp = S(c, s1.sm); let n = 0;
+    s1.order.forEach(id => { const ms = s1.fin[id]; if (ms == null) return; sp.res[id] = sp.res[id] || {}; sp.res[id].sw_100 = [...(sp.res[id].sw_100 || []), s1Fmt(ms)]; stamp(c, s1.sm, id, 'sw_100'); n++; });
+    ui.s1 = null; s1Save(); ui.sport.cat = 'sw'; ui.sport.disc = 'sw_100'; save(); toast(n + ' Zeit' + (n === 1 ? '' : 'en') + ' übernommen'); nav(`c/${c.id}/sport`);
   }
 });

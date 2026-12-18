@@ -74,7 +74,7 @@ const DISCS = [
   { id: 'ge_pkt', k: 'ge', n: 'Gerätturnen (Punkte)', u: 'Punkte', special: 'tur', t: { M: R('16 14 11 8', '20 17 14 11', '24 21 18 14', '26 23 20 16', '26 23 20 16', '26 23 20 16', '28 24 21 17', '28 24 21 17') } },
 
   { id: 'sw_check', k: 'sw', n: 'Schwimmabzeichen', special: 'sw' },
-  { id: 'sw_100', k: 'sw', n: '100 m Freistil', u: 'min:s', lo: 1, fmt: 'time', t: { M: R('x', '2:30 2:45 3:00 3:20', 'x', 'x', 'x', 'x', 'x', 'x') } },
+  { id: 'sw_100', k: 'sw', n: '100 m Freistil', u: 'min:s', lo: 1, fmt: 'time', exact: 1, t: { M: { 2: ['2:30', '2:45', '3:00', '3:20'] } } },
 
   { id: 'ko_lieg', k: 'ko', n: 'Liegestütz', u: 'Stk', desc: 'Liegestützausführung mit geradem Rücken. Lehrer:in hält den Ball zwischen den aufgesetzten Armen. Die Brust darf nicht nach vorne geschoben werden und die Hände dürfen nicht vom Boden genommen werden.', info: c => (c <= 2 ? 'Softball' : 'Tennisball'), t: { M: R('10 8 6 3', '15 12 9 5', '15 12 9 5', '20 15 12 8', '25 19 15 10', '25 19 15 10', '30 24 20 14', '30 24 20 14') } },
   { id: 'ko_runde', k: 'ko', n: 'Schnellste Runde (230 m)', u: 's', lo: 1, t: { M: R('50 54 58 65', '46 50 54 61', '42 46 50 57', '40 44 48 55', '38 42 46 53', '37 41 45 52', '36 40 44 51', '35 39 43 50') } },

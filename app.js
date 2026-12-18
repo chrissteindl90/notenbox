@@ -29,7 +29,9 @@ const carryList = sy => { const p = prevSY(sy); return p ? db.classes.filter(c =
 function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2600); }
 
 const cls = id => db.classes.find(c => c.id === id);
-const stud = (c, id) => c.st.find(s => s.id === id);
+const allSt = c => c.st.concat(c.mt || []);
+const stud = (c, id) => allSt(c).find(s => s.id === id);
+const mtTag = s => s.k ? `<i class="tag mt">Mittest · ${esc(s.k)}</i>` : '';
 const sem = () => db.ui.sem;
 function S(c, sm) { c.sp = c.sp || {}; const o = c.sp[sm] = c.sp[sm] || { res: {}, tur: {}, sw: {}, rate: {}, ma: {} }; o.bmi = o.bmi || {}; return o; }
 const subjs = c => c.subj || ['sport', 'geo'];
@@ -75,7 +77,7 @@ function G(c, k) { k = k || gkey(); c[k] = c[k] || { ex: [], ma: { 1: {}, 2: {} 
 function num(s) {
   if (s == null) return null; s = String(s).trim(); if (!s) return null;
   let m;
-  if ((m = s.match(/^(\d+):(\d{1,2})$/))) return +m[1] * 60 + +m[2];
+  if ((m = s.match(/^(\d+):(\d{1,2}(?:[.,]\d+)?)$/))) return +m[1] * 60 + parseFloat(m[2].replace(',', '.'));
   if ((m = s.match(/^(\d+)\/(\d+)$/))) return +m[1] + +m[2] / 100;
   const v = parseFloat(s.replace(',', '.')); return isNaN(v) ? null : v;
 }
@@ -287,6 +289,7 @@ function render() {
     if (!p.length) h = Home();
     else if (p[0] === 'set') h = Settings();
     else if (p[0] === 'new') h = ClassForm(null);
+    else if (p[0] === 'pool') h = Pool();
     else if (p[0] === 'wk') h = typeof Wk === 'function' ? Wk(p) : '';
     else if (p[0] === 'c') {
       const c = cls(p[1]); if (!c) { nav(''); return; }
@@ -298,6 +301,7 @@ function render() {
       else if (r === 'tur') h = Tur(c, p[3]);
       else if (r === 'cooper') h = Cooper(c);
       else if (r === 'shuttle') h = Shuttle(c);
+      else if (r === 'swim100') h = Swim100(c);
       else if (r === 'shinfo') h = ShuttleInfo(c);
       else if (r === 'rand') h = Rand(c);
       else if (r === 'cnt') h = Counter(c);
@@ -326,8 +330,12 @@ function render() {
 /* ---------- Screens ---------- */
 function birthdays(list) {
   const t = todayStr(), out = [];
-  list.forEach(c => c.st.forEach(s => { if (s.b && s.b.slice(5) === t.slice(5)) out.push({ n: s.n, c: c.name, age: +t.slice(0, 4) - +s.b.slice(0, 4) }); }));
-  return out;
+  const known = new Set();
+  list.forEach(c => allSt(c).forEach(s => { known.add(s.n + '|' + (s.b || '')); }));
+  list.forEach(c => c.st.forEach(s => { if (s.b && s.b.slice(5) === t.slice(5)) out.push({ n: s.n, c: c.name, own: true, age: +t.slice(0, 4) - +s.b.slice(0, 4) }); }));
+  const oth = (db.pool && db.pool.list || []).filter(p => p.b && p.b.slice(5) === t.slice(5) && !known.has(p.n + '|' + p.b)).map(p => ({ n: p.n, c: p.k || '', own: false, age: +t.slice(0, 4) - +p.b.slice(0, 4) }));
+  oth.sort((x, y) => cmpK(x.c, y.c) || String(x.n).localeCompare(y.n, 'de'));
+  return out.concat(oth);
 }
 function Home() {
   ui.form = null;
@@ -347,6 +355,7 @@ function Home() {
     ${q(due ? 'q-a due' : 'q-a', 'up', 'Sicherung', days == null ? 'noch nie gesichert' : days === 0 ? 'heute gesichert' : 'vor ' + days + ' Tagen', 'backupAll')}
     ${q('q-o', 'gift', 'Geburtstag', bd.length ? bd[0].n + (bd.length > 1 ? ' +' + (bd.length - 1) : '') + ' (' + bd[0].c + ')' : 'heute keiner', 'bdays')}
     ${q('q-g', 'cal', 'Anwesenheit', att ? 'heute ' + att + ' gespeichert' : 'heute noch keine', 'attPick')}</div>
+    <button class="qw" ${A('plOpen')}>${icon('team', 22)}<b>Schulliste</b><span>${db.pool && db.pool.list.length ? db.pool.list.length + (db.pool.list.length === 1 ? ' Person' : ' Personen') : ''}</span></button>
     ${due ? `<button class="card due bk" ${A('backupAll')}><b>${days == null ? 'Noch nie gesichert' : 'Letzte Sicherung vor ' + days + ' Tagen'}</b> – jetzt sichern</button>` : ''}
     ${carryList(sy).length ? `<button class="btn sec" ${A('carryOver')}>Von Vorjahr übernehmen (${carryList(sy).map(c => esc(c.name)).join(', ')})</button>` : ''}
     ${past ? '<p class="note">Vergangenes Schuljahr: nur Ansicht. Zum Bearbeiten in der Klasse im Menü freigeben.</p>' : ''}
@@ -394,6 +403,43 @@ function ClassSetBody(c) {
 }
 
 /* --- Klasse anlegen / bearbeiten (Reiter: Klasse & Fächer, Schüler, Einstellungen) --- */
+const mtBlock = c => `<button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button>` + ((c.mt && c.mt.length) ? `<h3>Mittester:innen entfernen</h3><div class="card">${c.mt.map(s => `<div class="dl"><span>${esc(s.n)} <i class="tag mt">${esc(s.k || '')}</i></span><button class="sx" ${A('mtDel', s.id)}>✕</button></div>`).join('')}</div>` : '');
+const clsKey = k => { const m = String(k || '').match(/^(\d+)\s*(.*)$/); return m ? [+m[1], m[2].toUpperCase()] : [99, String(k || '').toUpperCase()]; };
+const cmpK = (x, y) => { const a = clsKey(x), b = clsKey(y); return a[0] - b[0] || a[1].localeCompare(b[1], 'de'); };
+function plFiltered() {
+  const P = ui.pool, q = P.q.trim().toLowerCase(), g = P.geb.trim().toLowerCase();
+  let l = (db.pool && db.pool.list || []).filter(p => (!q || p.n.toLowerCase().includes(q)) && (!P.k || p.k === P.k) && (!g || (p.b || '').toLowerCase().includes(g) || fmtDate(p.b).toLowerCase().includes(g)));
+  const nm = (x, y) => cmpSt(x, y);
+  if (P.sort === 'k') l.sort((x, y) => cmpK(x.k, y.k) || nm(x, y)); else if (P.sort === 'n') l.sort(nm); else l.sort((x, y) => (x.b || '9').localeCompare(y.b || '9') || nm(x, y));
+  return l;
+}
+function plBody() {
+  const P = ui.pool, l = plFiltered(), tgt = P.target, c = tgt && tgt.cid ? cls(tgt.cid) : null;
+  const have = p => (tgt && tgt.t === 'form' ? ui.form && ui.form.st : c ? allSt(c) : []).some && (tgt && tgt.t === 'form' ? ui.form.st : c ? allSt(c) : []).some(x => x.n === p.n && (x.b || '') === (p.b || ''));
+  let out = '', last = null, heads = [];
+  l.forEach(p => {
+    const g = P.sort === 'k' ? (p.k || '–') : P.sort === 'n' ? (p.n[0] || '?').toUpperCase() : null;
+    if (g !== last && g != null) { last = g; heads.push(g); out += `<h3 class="plh" id="plg_${heads.length - 1}">${esc(g)}</h3>`; }
+    const sel = P.sel.includes(p.id), hv = tgt && have(p);
+    out += `<button class="arow ${sel ? 'on' : ''}" ${A('plTap', p.id)}><span>${esc(p.n)} <small class="muted">${P.sort === 'k' ? '' : esc(p.k || '') + ' · '}${p.b ? fmtDate(p.b) : ''}${hv ? ' · schon dabei' : ''}</small></span><b>${sel ? '✓' : ''}</b></button>`;
+  });
+  const rail = (P.sort === 'k' || P.sort === 'n') && heads.length > 1 ? `<div class="plrail">${heads.map((h, i) => `<button ${A('plJump', i)}>${esc(h)}</button>`).join('')}</div>` : '';
+  return `<div class="card">${out || '<p class="muted">Keine Treffer.</p>'}</div>${rail}<p class="muted small">${l.length} von ${(db.pool && db.pool.list || []).length} Personen</p>`;
+}
+function Pool() {
+  const P = ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }, tgt = P.target;
+  const ks = [...new Set((db.pool && db.pool.list || []).map(p => p.k).filter(Boolean))].sort(cmpK), c = tgt && tgt.cid ? cls(tgt.cid) : null;
+  const n = (db.pool && db.pool.list || []).length;
+  return `${topBar('Schulliste', tgt ? (tgt.t === 'mt' ? `Mittester:in für ${c ? c.name : ''}` : 'Zur Klasse hinzufügen') : `${n} Personen`, '', true)}<main>
+    <div class="row"><button class="btn sec" ${A('plPick')}>Liste importieren (Excel / CSV)</button>${n ? `<button class="btn sec" ${A('plClear')}>Liste löschen</button>` : ''}</div>
+    <input type="file" id="pfile" accept=".xlsx,.xls,.csv,.txt" hidden>
+    <p class="muted small">Die Liste bleibt nur auf diesem Handy (in der Sicherung enthalten) und wird nie veröffentlicht. Spalten: Klasse, Nachname, Vorname (oder Name), M/W, Geburtsdatum.</p>
+    ${n ? `${chips([['k', 'nach Klasse'], ['n', 'nach Nachname'], ['b', 'nach Geb.datum']], P.sort, 'plSort')}
+    <div class="plf"><input id="plq" placeholder="Nachname" value="${esc(P.q)}"><input id="plgeb" placeholder="Geb. (z. B. 2011)" value="${esc(P.geb)}"><select id="plk"><option value="">Klasse: alle</option>${ks.map(k => `<option ${P.k === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+    <div id="plbody">${plBody()}</div>` : '<p class="muted">Noch keine Liste importiert.</p>'}
+    ${tgt ? `<div class="plbar"><button class="btn" ${A('plApply')} ${P.sel.length ? '' : 'disabled'}>Übernehmen (${P.sel.length})</button></div>` : ''}
+  </main>`;
+}
 function ClassForm(c, tab) {
   ui.wkImp = false;
   if (!ui.form || ui.form.id !== (c ? c.id : null)) {
@@ -413,6 +459,7 @@ function ClassForm(c, tab) {
     <div class="card">${ALLS.map(k => `<label class="row chk"><input type="checkbox" data-sub="${k}" ${f.subj.includes(k) ? 'checked' : ''}> ${SFULL[k]}</label>`).join('')}</div>`;
   else if (ui.ce === 'st') body = `    <div class="row"><button class="btn sec" ${A('pickFile')}>Excel / CSV</button><button class="btn sec" ${A('pickPhoto')}>Foto / Screenshot</button></div>
     <button class="btn sec" ${A('pasteList')}>Namen einfügen</button>
+    <button class="btn sec" ${A('plFromForm')}>Aus Schulliste hinzufügen</button>
     <p class="warn"><b>Namensformat: Nachname Vorname</b> (z. B. „Mustermann Max“). Danach sortiert die App alle Listen alphabetisch.</p>
     <button class="btn sec" ${A('swapNames')}>Alle Namen umdrehen (Vorname Nachname → Nachname Vorname)</button>
     <p class="muted small">Excel/CSV: erste Spalte Name, optional M/W und Geburtsdatum (auch aus OneDrive wählbar). Foto: Namen werden am Handy erkannt – danach bitte kurz prüfen.</p>
@@ -474,10 +521,10 @@ function Sport(c) {
   if (d.special === 'jong') info = jongTxt(d, c.jg) + ' (3er-Kaskade)';
   if (d.info) info = d.info(c.jg);
   if (d.special === 'bmi') rows = `<div class="card"><button class="btn" ${A('nav', `c/${c.id}/bmi`)}>Raster öffnen: Größe, Gewicht, BMI</button></div>`;
-  else rows = '<div class="card">' + c.st.map(s => {
+  else { const rowFn = s => {
     const ast = effStatus(c, 'sport', todayStr(), s.id);
     const dt = k => dtl(c, sm, s.id, k);
-    const tag = ast && ast !== 'ok' ? `<i class="tag">${STATUS.sport.find(x => x[0] === ast)[1]}</i>` : '';
+    const tag = mtTag(s) + (ast && ast !== 'ok' ? `<i class="tag">${STATUS.sport.find(x => x[0] === ast)[1]}</i>` : '');
     if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) { const r = (sp.rate[s.id] || {})[d.id]; const gm = !d.rate && !d.pf ? rawBest(d, (sp.res[s.id] || {})[d.id]) : null; return `<div class="rrow"><div class="rn">${esc(s.n)} ${tag}${dt(d.id)}${gm != null ? ` <small class="muted">· gemessen: ${esc(gm)} ${esc(d.u || '')}</small>` : ''}</div><div class="rb">${rLab(d).map((l, i) => `<button class="rt ${r === i + 1 ? 'on' : ''}" ${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${l}</button>`).join('')}</div></div>`; }
     if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return `<button class="arow" ${A('nav', `c/${c.id}/tur/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${p ? p + ' P · ' + (f ? 'Note ' + f.g + ' (' + fmt(f.v) + ')' : '–') : '–'}</b></button>`; }
     if (d.special === 'sw') { const o = sp.sw[s.id] || {}, sub = ui.sport.sw || 'fahrt', kk = { fahrt: 'f', all: 'a', helfer: 'h' }[sub], ex = SW[sub].ex; const idxs = ex.map((_, x) => x).filter(x => !(sub === 'all' && x === SW.all.th)); const n = idxs.filter(x => o[kk + x]).length; const ok = n === idxs.length; return `<button class="arow ${ok ? 'on' : ''}" ${A('nav', `c/${c.id}/sw/${s.id}`)}><span>${esc(s.n)} ${tag}${dt(d.id)}</span><b>${ok ? '✓ bestanden' : n ? n + ' / ' + idxs.length : '–'}</b></button>`; }
@@ -485,7 +532,7 @@ function Sport(c) {
     const jok = d.special === 'jong' && rb != null ? ' · ' + ['', 'Bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(d, c.jg, num(rb))] : '';
     const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * LAP().coop;
     return `<button class="arow ${piz ? 'pizza' : ''}" ${A('sportEnter', { s: s.id, d: d.id })}><span>${esc(s.n)} ${tag}${piz ? '<i class="tag pz">🍕 Pizza</i>' : ''}${dt(d.id)}</span><b>${rb != null ? esc(rb) + ' ' + esc(d.u || '') + esc(extraInfo(d, rb)) + jok + (f ? ' · ' + fmt(f.v) : '') : '–'}${a && a.length > 1 ? ` <small>(${a.length} Vers.)</small>` : ''}</b></button>`;
-  }).join('') + '</div>';
+  }; rows = '<div class="card">' + c.st.map(rowFn).join('') + '</div>'; if (c.mt && c.mt.length) rows += '<div style="height:18px"></div><h3>Mittester:innen</h3><div class="card">' + c.mt.map(rowFn).join('') + '</div>'; }
   const missW = !d.rate && !d.pf && !d.special && c.st.some(s => rmode(d, c.jg, s.s)) ? `<p class="warn">Für ${c.st.some(s => s.s === 'W' && rmode(d, c.jg, 'W')) && c.st.some(s => s.s === 'M' && rmode(d, c.jg, 'M')) ? 'M und W' : c.st.some(s => s.s === 'W' && rmode(d, c.jg, 'W')) ? 'W' : 'M'} sind hier keine Werte hinterlegt: Bewertung mit ++ / + / − / −− (zählt als 1, 2, 4, 5). Unter „Sport-Werte“ können Werte ergänzt werden.</p>` : '';
   return `${topBar('Sport', c.name + ' · ' + (sem() ? sem() + '. Semester' : '1. Semester'), 'c/' + c.id)}<main>
     ${semBar()}
@@ -494,15 +541,17 @@ function Sport(c) {
     ${descBox(d)}
     ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin-bottom:10px" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}${lapBox(d)}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
-    ${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run: Piepton + Werte eingeben</button>` : ''}
-    ${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test: Runden zählen${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
+    ${mtBlock(c)}
+    ${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run starten</button>` : ''}
+    ${d.id === 'sw_100' ? `<button class="btn" ${A('s1Open')}>🏊 100 m starten${ui.s1 && ui.s1.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
+    ${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test starten${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
     ${d.pizza ? `<p class="muted">${esc(pizzaTxt(c.jg))}</p>` : ''}
     <p class="muted small">${d.rate || d.pf || missW ? 'Nochmal auf die gewählte Bewertung tippen entfernt sie.' : 'Mehrere Versuche: es zählt immer der beste.'}</p>
 </main>`;
 }
 function Tur(c, sid) {
   const s = stud(c, sid), sm = sem() || 1, sp = S(c, sm); const o = sp.tur[sid] || {};
-  const idx = c.st.findIndex(x => x.id === sid), prev = c.st[idx - 1], next = c.st[idx + 1];
+  const L = allSt(c), idx = L.findIndex(x => x.id === sid), prev = L[idx - 1], next = L[idx + 1];
   const g = TUR[ui.tur], d = discOf('ge_pkt'), p = turPts(o), f = p ? gradeOf(d, c.jg, s.s, p) : null;
   const t = thrOf(d, s.s, c.jg); let need = '';
   if (f && t && f.g > 1) { const nx = num(t[f.g - 2]); need = `noch ${nx - p} Punkt${nx - p === 1 ? '' : 'e'} bis Note ${f.g - 1}`; }
@@ -514,7 +563,7 @@ function Tur(c, sid) {
 }
 function Swim(c, sid) {
   const s = stud(c, sid), sm = sem() || 1, sp = S(c, sm); const o = sp.sw[sid] || {};
-  const idx = c.st.findIndex(x => x.id === sid), prev = c.st[idx - 1], next = c.st[idx + 1];
+  const L = allSt(c), idx = L.findIndex(x => x.id === sid), prev = L[idx - 1], next = L[idx + 1];
   const key = { fahrt: 'f', all: 'a', helfer: 'h' }, done = { fahrt: SW.fahrt.ex.every((_, i) => o['f' + i]), all: swAllOk(o), helfer: SW.helfer.ex.every((_, i) => o['h' + i]) };
   const grp = k => `<h3 class="${done[k] ? 'ok3' : ''}">${done[k] ? '✓ ' : ''}${SW[k].n}</h3><div class="card">${SW[k].ex.map((n, i) => `<button class="arow ${o[key[k] + i] ? 'on' : ''}" ${A('swTick', { s: sid, k: key[k] + i })}><span>${o[key[k] + i] ? '✓' : '○'} ${esc(n)}${k === 'all' && i === SW.all.th ? ' <small>(Theorie – für die Note nicht nötig)</small>' : ''}</span></button>`).join('')}</div>`;
   const fk = ui.sport.sw || 'fahrt', order = ['fahrt', 'all', 'helfer'].sort((x, y) => (x === fk ? -2 : done[x] ? -1 : 0) - (y === fk ? -2 : done[y] ? -1 : 0));
@@ -530,7 +579,7 @@ function bmiHtml(c, s, o) {
 function Bmi(c) {
   const sp = S(c, sem() || 1);
   return `${topBar('Größe, Gewicht, BMI', c.name + ' · Klug und Fit', `c/${c.id}/sport`)}<main>
-    <div class="card">${c.st.map(s => { const o = sp.bmi[s.id] || {}; return `<div class="brow"><div class="bn">${esc(s.n)} <small>${s.s}</small>${dtl(c, sem() || 1, s.id, 'kf_bmi')}</div><input inputmode="decimal" data-bs="${s.id}" data-f="h" value="${esc(o.h ?? '')}" placeholder="cm"><input inputmode="decimal" data-bs="${s.id}" data-f="w" value="${esc(o.w ?? '')}" placeholder="kg"><div class="bv" id="bv-${s.id}">${bmiHtml(c, s, o)}</div></div>`; }).join('')}</div>
+    <div class="card">${allSt(c).map(s => { const o = sp.bmi[s.id] || {}; return `<div class="brow"><div class="bn">${esc(s.n)} <small>${s.s}</small>${dtl(c, sem() || 1, s.id, 'kf_bmi')}</div><input inputmode="decimal" data-bs="${s.id}" data-f="h" value="${esc(o.h ?? '')}" placeholder="cm"><input inputmode="decimal" data-bs="${s.id}" data-f="w" value="${esc(o.w ?? '')}" placeholder="kg"><div class="bv" id="bv-${s.id}">${bmiHtml(c, s, o)}</div></div>`; }).join('')}</div>
     <p class="muted small">Größe in cm, Gewicht in kg. Der BMI wird automatisch mit Alter (aus Geburtsdatum, sonst aus der Klasse) und Geschlecht bewertet: Kromeyer-Hauschild-Grenzen ab 10 Jahren, Untergewicht = unter P10. Gesundheitsdaten: bitte vorher mit der Schule klären.</p></main>`;
 }
 
@@ -583,11 +632,11 @@ function Ma(c, subj) {
 /* --- Übersicht --- */
 function Uebersicht(c) {
   const sm = sem(), u = ui.ue; if (!has(c, u.subj)) u.subj = subjs(c)[0]; const sts = c.st.filter(s => !u.sex || s.s === u.sex);
-  let head = '', body = '';
+  let head = '', body = '', mtBody = ''; const mtl = (c.mt || []).filter(s => !u.sex || s.s === u.sex);
   if (u.subj === 'sport') {
     const catsShown = CATS;
     head = `<div class="s1">Name</div><div class="s2">Gesamt</div><div class="c">Leist.</div><div class="c">Mitarb.</div>` + catsShown.map(k => u.exp === k.id ? dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => `<div class="c x" ${A('ueExp', k.id)}>${esc(d.n)}</div>`).join('') : `<div class="c" ${A('ueExp', k.id)}>${esc(k.n)} ▾</div>`).join('');
-    body = sts.map(s => {
+    const mkr = s => {
       const r = sportAll(c, sm, s); const calc = sm ? r.r : sportCalc(c, 1, s);
       const att = (c.att || {})[todayStr() + '|sport'] || {}; const bef = att[s.id] === 'bef';
       const cells = catsShown.map(k => {
@@ -596,7 +645,8 @@ function Uebersicht(c) {
         return `<div class="c ${cc.mean == null ? 'g' : ''}">${fmt(cc.mean)}</div>`;
       }).join('');
       return `<div class="r"><div class="s1">${esc(s.n)}</div><div class="s2">${r.T != null ? fmt(r.T) : r.L != null ? fmt(r.L) : '–'}</div><div class="c">${fmt(r.L)}</div><div class="c">${fmt(r.M)}</div>${cells}</div>`;
-    }).join('');
+    };
+    body = sts.map(mkr).join(''); mtBody = mtl.map(mkr).join('');
   } else {
     const ex = G(c, u.subj).ex.filter(e => e.type !== 'plus' && (!sm || e.sem === sm));
     head = `<div class="s1">Name</div><div class="s2">Gesamt</div><div class="c">Leist.</div><div class="c">Mitarb.</div><div class="c">Plus</div>` + ex.map(e => `<div class="c x">${esc(e.title)}</div>`).join('');
@@ -605,6 +655,7 @@ function Uebersicht(c) {
   return `${topBar('Übersicht', c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), 'c/' + c.id)}<main>
     ${semBar()}${subjs(c).length > 1 ? chips(ALLS.filter(k => has(c, k)).map(k => [k, SN[k]]), u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
     <div class="tbl"><div class="r hd">${head}</div>${body}</div>
+    ${mtBody ? `<div style="height:22px"></div><h3>Mittester:innen</h3><div class="tbl"><div class="r hd">${head}</div>${mtBody}</div>` : ''}
     <p class="muted small">Gesamt = Gesamtvorschlag (mit Mitarbeit); ohne Mitarbeitsnote steht die Leistung. Kategorie antippen zeigt die einzelnen Disziplinen. Strich = noch nichts eingetragen.</p>
 </main>`;
 }
@@ -701,5 +752,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.24</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.35</p></main>`;
 }
