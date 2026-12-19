@@ -262,12 +262,9 @@ document.addEventListener('change', async e => {
   else if (t.id === 'attdate') { ui.att.date = t.value || todayStr(); render(); }
   else if (t.id === 'wzjg') { ui.wz.jg = +t.value; render(); }
   else if (t.id === 'file' && t.files[0]) {
-    const file = t.files[0]; let rows;
-    try {
-      if (/\.(csv|txt)$/i.test(file.name)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; rows = tx.split(/\r?\n/).map(l => sep === ',' && !/"/.test(l) && l.split(',').length > 4 ? l.split(',') : l.split(sep)); }
-      else { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, dateNF: 'dd.mm.yyyy' }); }
-      addParsed(rows);
-    } catch (x) { toast('Datei konnte nicht gelesen werden'); }
+    const file = t.files[0];
+    try { toast('Datei wird gelesen …'); addParsed(await readTable(file)); }
+    catch (x) { toast(x && x.message === 'doc' ? 'Alte .doc-Dateien gehen nicht: bitte als .docx oder PDF speichern' : 'Datei konnte nicht gelesen werden'); }
     t.value = '';
   } else if (t.id === 'rfile' && t.files[0]) {
     await doRestore(t.files[0]); t.value = '';
@@ -340,16 +337,11 @@ async function unpackText(t) {
 }
 
 function addParsed(rows) {
-  let n = 0;
-  rows.forEach((r, ri) => {
-    r = (r || []).map(x => (x == null ? '' : String(x).trim())); if (!r.some(Boolean)) return;
-    if (ri === 0 && /^(name|namen|schüler(in)?(nen)?|nachname|nr\.?|lfd\.?)$/i.test(r[0])) return;
-    let sx = 'M', b = '', nm = [];
-    r.forEach(x => { if (!x) return; if (/^(m|w|männlich|weiblich|b|g)$/i.test(x)) sx = /^(w|weiblich|g)$/i.test(x) ? 'W' : 'M'; else if (/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(x) || /^\d{4}-\d{2}-\d{2}/.test(x)) b = toISO(x); else if (/^[\d.,]+$/.test(x) || /^\d{1,2}\s?[A-Za-z]{1,3}$/.test(x)) { } else nm.push(x); });
-    const name = nm.slice(0, 2).join(' '); if (!name) return;
-    ui.form.st.push({ id: uid(), n: name, s: sx, b }); n++;
-  });
-  toast(n + ' Personen übernommen – bitte kurz prüfen (M/W)'); render();
+  let l = plParse(rows), hasK = l.some(x => x.k);
+  if (hasK && ui.form && ui.form.name) { const cn = String(ui.form.name).toLowerCase().replace(/[^a-z0-9äöü]/g, ''), f = l.filter(x => clsSet(x.k).has(cn)); if (f.length) l = f; }
+  const have = new Set(ui.form.st.map(s => nameKey(s.n) + '|' + (s.b || ''))); let n = 0;
+  l.forEach(x => { const k = nameKey(x.n) + '|' + (x.b || ''); if (have.has(k)) return; have.add(k); ui.form.st.push({ id: uid(), n: x.n, s: x.s, b: x.b }); n++; });
+  toast(n + ' Personen übernommen (' + l.filter(x => x.b).length + ' mit Geburtsdatum) – bitte kurz prüfen (M/W)'); render();
 }
 
 /* ---------- Excel ---------- */
@@ -1110,14 +1102,70 @@ Object.assign(actions, {
 });
 
 /* ---------- Schulliste + Mittester:innen ---------- */
+
+/* ---------- Dateien lesen: Excel, CSV, Word, PDF -> Tabellenzeilen ---------- */
+async function unzipFile(buf, want) {
+  const u = new Uint8Array(buf), dv = new DataView(buf); let e = u.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e <= 0) throw new Error('zip'); const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  for (let i = 0; i < n; i++) {
+    const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)); p += 46 + nl + el + cl;
+    if (name === want) {
+      const lnl = dv.getUint16(off + 26, true), lel = dv.getUint16(off + 28, true), st = off + 30 + lnl + lel, data = u.subarray(st, st + csz);
+      if (meth === 0) return new TextDecoder().decode(data);
+      return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+  }
+  throw new Error('nofile');
+}
+async function docxRows(file) {
+  const xml = await unzipFile(await file.arrayBuffer(), 'word/document.xml'), doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', rows = [];
+  const ptxt = p => { let s = ''; p.querySelectorAll('*').forEach(x => { if (x.namespaceURI !== W) return; if (x.localName === 't') s += x.textContent; else if (x.localName === 'tab') s += '\t'; else if (x.localName === 'br') s += ' '; }); return s; };
+  const walk = el => [...el.children].forEach(ch => {
+    if (ch.namespaceURI !== W) return;
+    if (ch.localName === 'tbl') ch.querySelectorAll(':scope > tr').forEach(tr => rows.push([...tr.children].filter(c => c.localName === 'tc').map(tc => [...tc.querySelectorAll('p')].map(ptxt).join(' ').trim())));
+    else if (ch.localName === 'p') { const t = ptxt(ch); if (t.trim()) rows.push(t.split('\t').map(x => x.trim())); }
+    else if (ch.localName === 'sdt' || ch.localName === 'body' || ch.localName === 'sdtContent') walk(ch);
+  });
+  walk(doc.getElementsByTagName('w:body')[0] || doc.documentElement); return rows;
+}
+async function pdfRows(file) {
+  await loadScript('pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, rows = [];
+  for (let pn = 1; pn <= pdf.numPages; pn++) {
+    const tc = await (await pdf.getPage(pn)).getTextContent(), its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || 10 }));
+    its.sort((p, q) => q.y - p.y || p.x - q.x); const lines = [];
+    its.forEach(i => { const l = lines.find(L => Math.abs(L.y - i.y) < Math.max(2.5, i.h * 0.4)); if (l) l.a.push(i); else lines.push({ y: i.y, a: [i] }); });
+    lines.sort((p, q) => q.y - p.y).forEach(L => {
+      L.a.sort((p, q) => p.x - q.x); const cells = []; let cur = null;
+      L.a.forEach(i => { const cw = i.w / Math.max(1, i.s.length); if (cur && i.x - (cur.x + cur.w) < Math.max(cw * 1.6, 3)) { cur.s += (i.x - (cur.x + cur.w) > cw * 0.3 ? ' ' : '') + i.s; cur.w = i.x + i.w - cur.x; } else { cur = { s: i.s, x: i.x, w: i.w }; cells.push(cur); } });
+      rows.push(cells.map(c => c.s.trim()));
+    });
+  }
+  return rows;
+}
+async function readTable(file) {
+  const nm = file.name.toLowerCase();
+  if (/\.(csv|txt)$/.test(nm)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; return tx.split(/\r?\n/).map(l => l.split(sep).map(x => x.replace(/^"|"$/g, ''))); }
+  if (/\.docx$/.test(nm)) return await docxRows(file);
+  if (/\.pdf$/.test(nm)) return await pdfRows(file);
+  if (/\.doc$/.test(nm)) throw new Error('doc');
+  await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  let best = [], bn = -1; wb.SheetNames.forEach(sn => { const r = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }); if (r.length > bn) { bn = r.length; best = r; } });
+  return best;
+}
 function plParse(rows) {
   const out = []; let hd = null, start = 0, first = [];
   const HX = /^(kl\b|kl\.|klasse|nachname|vorname|name|familienname|zuname|schüler|geb|geburt|geschlecht|sex|gender|m\/w)/;
-  for (let ri = 0; ri < Math.min(8, rows.length); ri++) { const f = (rows[ri] || []).map(x => String(x == null ? '' : x).trim().toLowerCase()); if (f.filter(x => HX.test(x)).length >= 2 || (ri === 0 && f.some(x => HX.test(x)))) { first = f; start = ri; break; } }
+  for (let ri = 0; ri < Math.min(8, rows.length); ri++) { const f = (rows[ri] || []).map(x => String(x == null ? '' : x).trim().toLowerCase()); if (f.filter(x => HX.test(x)).length >= 2 || (f.filter(Boolean).length === 1 && /^(name|namen|nachname|schüler(in)?(nen)?)$/.test(f.find(Boolean)))) { first = f; start = ri; break; } }
   if (first.length) {
     hd = { k: first.findIndex(x => /^(klasse|kl\b|kl\.)/.test(x)), nn: first.findIndex(x => /^(nachname|familienname|zuname)/.test(x)), vn: first.findIndex(x => /^vorname/.test(x)), n: first.findIndex(x => /^(name|schüler)/.test(x)), s: first.findIndex(x => /^(geschlecht|sex|gender|m\/w)/.test(x)), b: first.findIndex(x => /^(geb|geburt)/.test(x)) }; start += 1;
   }
+  const HXr = /^(kl\b|kl\.|klasse|nachname|vorname|familienname|zuname|geschlecht|geburt|geb\b|geb\.)/i;
   rows.slice(start).forEach(r0 => {
+    if (r0 && r0.filter(x => HXr.test(String(x == null ? '' : x).trim())).length >= 2) return;
+    if (r0 && r0.filter(x => String(x == null ? '' : x).trim()).length === 1 && !hd) { const t = String(r0.find(x => String(x == null ? '' : x).trim())).trim(); const sp = t.split(/\s{2,}|\t|;/).filter(Boolean); r0 = sp.length > 1 ? sp : t.split(/\s+/); }
     const rr = (r0 || []).map(x => (x == null ? '' : x)), r = rr.map(x => (x instanceof Date ? toISO(x) : String(x).trim())); if (!r.some(Boolean)) return;
     let k = '', s = 'M', b = '', name = '';
     if (hd) {
@@ -1169,11 +1217,10 @@ document.addEventListener('change', async e => {
   if (t.id === 'pfile' && t.files[0]) {
     const file = t.files[0]; let rows;
     try {
-      if (/\.(csv|txt)$/i.test(file.name)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; rows = tx.split(/\r?\n/).map(l => l.split(sep)); }
-      else { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }); }
+      toast('Datei wird gelesen …'); rows = await readTable(file);
       const l = plParse(rows); if (!l.length) { toast('Keine Personen gefunden'); }
       else if (!(db.pool && db.pool.list.length) || confirm(`${l.length} Personen einlesen? Die bisherige Schulliste (${db.pool.list.length}) wird ersetzt.`)) { db.pool = { list: l, at: todayStr() }; save(); const nb = l.filter(x => x.b).length; toast(l.length + ' Personen eingelesen, ' + nb + ' mit Geburtsdatum'); render(); }
-    } catch (x) { toast('Datei konnte nicht gelesen werden'); }
+    } catch (x) { toast(x && x.message === 'doc' ? 'Alte .doc-Dateien gehen nicht: bitte in Word als .docx oder PDF speichern' : 'Datei konnte nicht gelesen werden'); }
     t.value = '';
   } else if (t.id === 'plk') { ui.pool.k = t.value; render(); }
 });

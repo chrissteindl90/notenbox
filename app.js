@@ -464,8 +464,8 @@ function Pool() {
   const ks = [...new Set((db.pool && db.pool.list || []).map(p => p.k).filter(Boolean))].sort(cmpK), c = tgt && tgt.cid ? cls(tgt.cid) : null;
   const n = (db.pool && db.pool.list || []).length;
   return `${topBar('Schulliste', tgt ? (tgt.t === 'mt' ? `Mittester:in für ${c ? c.name : ''}` : 'Zur Klasse hinzufügen') : `${n} Personen`, '', true)}<main>
-    <div class="row"><button class="btn sec" ${A('plPick')}>Liste importieren (Excel / CSV)</button>${n ? `<button class="btn sec" ${A('plClear')}>Liste löschen</button>` : ''}</div>
-    <input type="file" id="pfile" accept=".xlsx,.xls,.csv,.txt" hidden>
+    <div class="row"><button class="btn sec" ${A('plPick')}>Liste importieren (Excel, Word, PDF)</button>${n ? `<button class="btn sec" ${A('plClear')}>Liste löschen</button>` : ''}</div>
+    <input type="file" id="pfile" accept=".xlsx,.xls,.csv,.txt,.docx,.pdf" hidden>
     <p class="muted small">Die Liste bleibt nur auf diesem Handy (in der Sicherung enthalten) und wird nie veröffentlicht. Spalten: Klasse, Nachname, Vorname (oder Name), M/W, Geburtsdatum.</p>
     ${n ? `<div class="seg">${[['k', 'Klasse'], ['n', 'Name'], ['b', 'Geburtstag']].map(([v, t]) => `<button class="${P.sort === v ? 'on' : ''}" ${A('plSort', { v })}>${t}</button>`).join('')}</div>
     <div class="plf"><input id="plq" placeholder="Nachname" value="${esc(P.q)}"><input id="plgeb" placeholder="Geb. (z. B. 2011)" value="${esc(P.geb)}"><select id="plk"><option value="">Klasse: alle</option>${ks.map(k => `<option ${P.k === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
@@ -496,7 +496,7 @@ function ClassForm(c, tab) {
     <p class="warn"><b>Namensformat: Nachname Vorname</b> (z. B. „Mustermann Max“). Danach sortiert die App alle Listen alphabetisch.</p>
     <button class="btn sec" ${A('swapNames')}>Alle Namen umdrehen (Vorname Nachname → Nachname Vorname)</button>
     <p class="muted small">Excel/CSV: erste Spalte Name, optional M/W und Geburtsdatum (auch aus OneDrive wählbar). Foto: Namen werden am Handy erkannt – danach bitte kurz prüfen.</p>
-    <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="photo" accept="image/*" hidden>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt,.docx,.pdf" hidden><input type="file" id="photo" accept="image/*" hidden>
     <div class="card">${f.st.map((s, i) => `<div class="sg"><div class="srow"><input class="nm" data-i="${i}" value="${esc(s.n)}" placeholder="Nachname Vorname"><button class="sx ${s.s === 'M' ? 'on' : ''}" ${A('sex', { i, s: 'M' })} aria-label="männlich">M</button><button class="sx ${s.s === 'W' ? 'on' : ''}" ${A('sex', { i, s: 'W' })} aria-label="weiblich">W</button><button class="del" ${A('rmSt', i)}>✕</button></div><div class="srow bdr"><span class="muted small">Geburtsdatum</span><input type="date" class="bd" data-i="${i}" value="${esc(s.b || '')}"></div></div>`).join('') || '<p class="muted">Noch niemand. Datei oder Foto wählen, einfügen oder unten hinzufügen.</p>'}
     <button class="btn sec" ${A('addSt')}>+ Person hinzufügen</button></div>
     <p><b>${f.st.length} Schüler · ${m} M · ${f.st.length - m} W</b></p>
@@ -783,5 +783,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.48</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.49</p></main>`;
 }
