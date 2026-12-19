@@ -303,7 +303,7 @@ function render() {
       else if (r === 'shuttle') h = Shuttle(c);
       else if (r === 'swim100') h = Swim100(c);
       else if (r === 'shinfo') h = ShuttleInfo(c);
-      else if (r === 'rand') h = Rand(c);
+      else if (r === 'rand') { ui.dc = ui.dc || { mode: 'stud', n: 1, sides: 6, cnt: { K: 0, Z: 0 }, last: null }; ui.dc.mode = 'stud'; h = DiceCoin(c); }
       else if (r === 'cnt') h = Counter(c);
       else if (r === 'snd') h = Sounds(c);
       else if (r === 'team') h = Team(c);
@@ -384,7 +384,7 @@ function ClassMenu(c) {
       ${cm === 'sport' ? go('Sport-Werte', 'sliders', `c/${c.id}/werte`, 't-o') + B('Test erstellen', 'plus', 'addCustom', ui.sport.cat, 't-o') : go('Gewichtung der Leistungen', 'sliders', `c/${c.id}/gew`, 't-o')}
     </div></section>
     <section class="cl2 cl-p"><h4>Tools</h4><div class="gc g3">
-      ${(isSp ? B('Videodelay', 'cam', 'delayCam', undefined, 't-p') : '')}${B('Teamplaner', 'team', 'nav', `c/${c.id}/team`, 't-p')}${B('Zufalls&shy;schüler', 'dice', 'nav', `c/${c.id}/rand`, 't-p')}${isOt ? B('Sitzplan', 'seat', 'nav', `c/${c.id}/seat`, 't-p') : ''}${B('Würfel &amp; Münze', 'coin', 'nav', `c/${c.id}/dc`, 't-p')}${B('Klick&shy;zähler', 'cnt', 'nav', `c/${c.id}/cnt`, 't-p')}${B('Sounds', 'spk', 'nav', `c/${c.id}/snd`, 't-p')}${isSp ? B('Wett&shy;kämpfe', 'trophy', 'wkOpen', c.id, 't-p') : ''}
+      ${(isSp ? B('Videodelay', 'cam', 'delayCam', undefined, 't-p') : '')}${B('Teamplaner', 'team', 'nav', `c/${c.id}/team`, 't-p')}${isOt ? B('Sitzplan', 'seat', 'nav', `c/${c.id}/seat`, 't-p') : ''}${B('Zufalls&shy;generator', 'dice', 'nav', `c/${c.id}/dc`, 't-p')}${B('Klick&shy;zähler', 'cnt', 'nav', `c/${c.id}/cnt`, 't-p')}${B('Sounds', 'spk', 'nav', `c/${c.id}/snd`, 't-p')}${isSp ? B('Wett&shy;kämpfe', 'trophy', 'wkOpen', c.id, 't-p') : ''}
     </div></section>
   </main>`;
 }
@@ -539,12 +539,10 @@ function Sport(c) {
     ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), u.cat, 'sportCat')}
     ${grpChips(ds, u.disc, 'sportDisc', PAL[u.cat], true)}
     ${descBox(d)}
-    ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin-bottom:10px" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}${lapBox(d)}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
+    ${lapBox(d)}${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test starten${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run starten${ui.sh && ui.sh.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'sw_100' ? `<button class="btn" ${A('s1Open')}>🏊 100 m starten${ui.s1 && ui.s1.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${rows}
-    ${mtBlock(c)}
-    ${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run starten</button>` : ''}
-    ${d.id === 'sw_100' ? `<button class="btn" ${A('s1Open')}>🏊 100 m starten${ui.s1 && ui.s1.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
-    ${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test starten${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}
+    ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin:10px 0" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}
+    ${d.pizza || d.id === 'sw_100' || d.id === 'la_shuttle' ? '' : mtBlock(c)}
     ${d.pizza ? `<p class="muted">${esc(pizzaTxt(c.jg))}</p>` : ''}
     <p class="muted small">${d.rate || d.pf || missW ? 'Nochmal auf die gewählte Bewertung tippen entfernt sie.' : 'Mehrere Versuche: es zählt immer der beste.'}</p>
 </main>`;
@@ -695,7 +693,7 @@ function ShowStudent(c, sid) {
 const needHtml = (d, v) => { const n = needInfo(d, v); return n ? ` <small class="muted">= ${esc(n)}</small>` : ''; };
 function lapBox(d) {
   if (d.id !== 'la_cooper') return ''; const L = LAP();
-  return `<div class="card lapbox"><label>Länge einer Runde (m) <input type="number" inputmode="decimal" data-lap="${d.id === 'kf_lauf' ? 'kf' : 'coop'}" value="${d.id === 'kf_lauf' ? L.kf : L.coop}"></label>${d.id === 'kf_lauf' ? `<label>Abstand der Hütchen (m) <input type="number" inputmode="decimal" data-lap="hut" value="${L.hut}"></label>` : ''}</div>`;
+  return `<div class="card lapbox"><label>Länge einer Runde (m)<input type="number" inputmode="decimal" data-lap="${d.id === 'kf_lauf' ? 'kf' : 'coop'}" value="${d.id === 'kf_lauf' ? L.kf : L.coop}"></label>${d.id === 'kf_lauf' ? `<label>Abstand der Hütchen (m) <input type="number" inputmode="decimal" data-lap="hut" value="${L.hut}"></label>` : ''}</div>`;
 }
 function fmtThr(d, raw) { return raw === '' || raw == null ? '–' : raw; }
 function Werte(c) {
@@ -752,5 +750,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.35</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.43</p></main>`;
 }

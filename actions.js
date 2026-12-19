@@ -517,7 +517,7 @@ async function exportWerte() {
 db.custom.forEach(d => { if (!DISCS.find(x => x.id === d.id)) DISCS.push(d); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
-render();
+setTimeout(render, 0);
 
 /* ---------- Cooper-Test: Runden zählen ---------- */
 const CPK = 'notenbox.cp';
@@ -657,16 +657,17 @@ const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { cons
 const offOf = c => (ui.off = ui.off || {})[c.id] || ((ui.off[c.id]) = []);
 const presChips = c => `<p class="muted small">Wer ist dabei? (Antippen = nicht dabei)</p><div class="chips wrap">${c.st.map(s => `<button class="chip ${offOf(c).includes(s.id) ? '' : 'on'}" ${A('toolPres', s.id)}>${esc(s.n)}</button>`).join('')}</div>`;
 const TCOL = [['#d8ecff', '#2f7bd8'], ['#ffe3cf', '#d9701b'], ['#dff3dc', '#3f9a47'], ['#f3dcf7', '#a24cb5'], ['#fff3c4', '#c9a000'], ['#ffd9dd', '#d04555'], ['#d6f3f0', '#1f9a8c'], ['#e5e5ee', '#6b6b86']];
-function Rand(c) {
+function Rand(c) { return `${topBar('Zufallsgenerator', c.name, `c/${c.id}`)}<main style="align-items:center">${chips([['stud', 'Schüler:in'], ['coin', 'Münze'], ['dice', 'Würfel']], 'stud', 'dcMode')}${RandBody(c)}</main>`; }
+function RandBody(c) {
   const r = ui.rnd = ui.rnd || { done: {}, norep: false, sex: 'A' };
   const done = r.done[c.id] || [];
-  return `${topBar('Zufallsschüler', c.name, `c/${c.id}`)}<main style="align-items:center">
+  return `
     <div class="rwin" id="rwin"><div class="rname" id="rname">?</div></div>
     <button class="rbtn" id="rgo" ${A('rndGo')}>START</button>
     <label class="row chk"><input type="checkbox" id="rnorep" ${r.norep ? 'checked' : ''} data-a="rndNorep"> Niemanden doppelt aufrufen${done.length ? ` (${done.length} schon dran)` : ''}</label>
     ${done.length ? `<button class="btn sec" ${A('rndReset')}>Liste der bereits Aufgerufenen zurücksetzen</button>` : ''}
     ${c.st.some(s => s.s === 'M') && c.st.some(s => s.s === 'W') ? chips([['A', 'Alle'], ['M', 'Burschen'], ['W', 'Mädchen']], r.sex, 'rndSex') : ''}
-    ${presChips(c)}</main>`;
+    ${presChips(c)}`;
 }
 function teamStrength(c, s, base) {
   const sm = sem() || 0, v = [];
@@ -834,9 +835,9 @@ function kfhVal(c, s, k) {
 function KfHelp(c) {
   const sts = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
   return `${topBar('Abtipphilfe Klug und Fit', c.name + (sem() ? ' · ' + sem() + '. Semester' : ' · Jahr (bester Wert)'), `c/${c.id}/sport`)}<main>
-  <p class="muted small">Alphabetisch nach Nachname. Pro Messwert eine Liste. „Kopieren“ legt nur die Werte (eine Zeile je Person, leer = kein Wert) in die Zwischenablage.</p>
+  <p class="muted small">Alphabetisch nach Nachname. Pro Messwert eine Liste.</p>
   <button class="btn" style="width:100%;margin-bottom:10px" ${A('kfhXlsx', c.id)}>Als Excel-Liste erstellen</button>
-  ${KFH.map(([k, l]) => `<div class="card kfh"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${l}</h3><button class="btn sec" style="padding:6px 12px" ${A('kfhCopy', { k, c: c.id })}>Kopieren</button></div>${sts.map(s => { const v = kfhVal(c, s, k); return `<div class="kfr"><span>${esc(s.n)}</span><b>${v ? esc(v) : '–'}</b></div>`; }).join('')}</div>`).join('')}</main>`;
+  ${KFH.map(([k, l]) => `<div class="card kfh"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${l}</h3></div>${sts.map(s => { const v = kfhVal(c, s, k); return `<div class="kfr"><span>${esc(s.n)}</span><b>${v ? esc(v) : '–'}</b></div>`; }).join('')}</div>`).join('')}</main>`;
 }
 Object.assign(actions, {
   kfhXlsx: async cid => {
@@ -857,7 +858,7 @@ Object.assign(actions, {
 try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { }
 
 /* ---- Würfel & Münze ---- */
-const COIN_K = '<svg viewBox="0 0 100 100"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4cf6a"/><stop offset="1" stop-color="#b57f1a"/></linearGradient></defs><circle cx="50" cy="50" r="45" fill="none" stroke="#9a6a14" stroke-width="2"/><circle cx="50" cy="50" r="42" fill="none" stroke="#c78d20" stroke-width=".8" stroke-dasharray="1.5 2.5"/><path d="M27 82 L33 67 C27 62 25 52 28 44 C26 33 32 22 44 19 C55 16 66 21 69 31 C70 35 71 38 73 42 L77 49 C77.5 50 77 51 75.5 51.5 L72 52.5 C73 54 73 55.5 71.5 56.5 L72.5 59.5 C72.8 60.5 72 61.2 71 61.5 L71.5 64 C71.5 65 70.5 65.5 69.5 65.8 C69.8 68.5 68 71 64 72 L62 74 L63 79 L74 84 L74 86 L27 86 Z" fill="url(#hg)" stroke="#7a500c" stroke-width="1.6" stroke-linejoin="round"/><path d="M44 21 C40 27 41 34 36 38 M50 20 C47 26 48 33 43 37 M56 20.5 C54 25 55 30 50 34 M33 29 C34 34 32 38 30 42" fill="none" stroke="#7a500c" stroke-width="1.1" stroke-linecap="round"/><path d="M60 41 Q64 38.5 68 41" fill="none" stroke="#7a500c" stroke-width="1.3" stroke-linecap="round"/><circle cx="64.5" cy="43" r="1.5" fill="#5a3a08"/><path d="M42 48 C39 47 37 50 39 53 C41 55 44 53 43 50" fill="none" stroke="#7a500c" stroke-width="1.2"/><path d="M66.5 63.5 C68 64 69 64 70 63.8" fill="none" stroke="#7a500c" stroke-width=".9"/></svg>', COIN_Z = '<svg viewBox="0 0 100 100"><defs><linearGradient id="zg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa0aa"/></linearGradient></defs><circle cx="50" cy="50" r="45" fill="none" stroke="#6d717a" stroke-width="2"/><circle cx="50" cy="50" r="42" fill="none" stroke="#8a8f99" stroke-width=".8" stroke-dasharray="1.5 2.5"/><polygon points="22.0,47.0 23.3,50.2 26.8,50.5 24.1,52.7 24.9,56.0 22.0,54.2 19.1,56.0 19.9,52.7 17.2,50.5 20.7,50.2" fill="#8a8f99"/><polygon points="78.0,47.0 79.3,50.2 82.8,50.5 80.1,52.7 80.9,56.0 78.0,54.2 75.1,56.0 75.9,52.7 73.2,50.5 76.7,50.2" fill="#8a8f99"/><text x="52" y="69" text-anchor="middle" font-size="58" font-weight="900" font-family="Georgia,serif" fill="#4d5158" opacity=".55">1</text><text x="50" y="67" text-anchor="middle" font-size="58" font-weight="900" font-family="Georgia,serif" fill="url(#zg)" stroke="#5d616a" stroke-width="1.2" paint-order="stroke">1</text></svg>';
+const COIN_K = '<svg viewBox="0 0 100 100"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4cf6a"/><stop offset="1" stop-color="#b57f1a"/></linearGradient></defs><circle cx="50" cy="50" r="45" fill="none" stroke="#9a6a14" stroke-width="2"/><circle cx="50" cy="50" r="42" fill="none" stroke="#c78d20" stroke-width=".8" stroke-dasharray="1.5 2.5"/><path d="M28 84 C32 78 35 72 35 66 C29 62 26 54 27 46 C26 34 33 22 46 19 C57 16.5 66 21 69 29 C70.5 33 70.5 37 71.5 40 C72.5 42 73 43.5 72.5 45 C74.5 48 77.5 51 78 53 C78.2 54.5 76.5 55 74.5 55.5 C74.2 57 74.8 58 74.2 59.2 C74.8 60 74.5 61 73.5 61.6 C74 62.6 73.8 63.6 72.6 64.3 C72.8 66 73.5 67.5 73 69 C72 72 68.5 74.5 64 75.5 C62.5 76.5 62 78 62.5 80 L72 84.5 L72 86 L28 86 Z" fill="url(#hg)" stroke="#7a500c" stroke-width="1.5" stroke-linejoin="round"/><path d="M47 20.5 C41 26 43 33 37 38 M54 19 C50 25 52 31 46 36 M61 20 C58 25 59 29 54 33 M35 28 C36 34 33 39 30 44" fill="none" stroke="#7a500c" stroke-width="1.1" stroke-linecap="round"/><path d="M62 41 Q66 39 69.500 41" fill="none" stroke="#7a500c" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="65.500" cy="44" rx="1.700" ry="1.200" fill="#5a3a08"/><path d="M38 52 C37 48 41 46 45 48 C47 50 46 54 43 54" fill="none" stroke="#7a500c" stroke-width="1.100" stroke-linecap="round"/><path d="M69 61.500 C71 62 72.500 61.800 73.500 61.600" fill="none" stroke="#7a500c" stroke-width="1" stroke-linecap="round"/></svg>', COIN_Z = '<svg viewBox="0 0 100 100"><defs><linearGradient id="zg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa0aa"/></linearGradient></defs><circle cx="50" cy="50" r="45" fill="none" stroke="#6d717a" stroke-width="2"/><circle cx="50" cy="50" r="42" fill="none" stroke="#8a8f99" stroke-width=".8" stroke-dasharray="1.5 2.5"/><polygon points="22.0,47.0 23.3,50.2 26.8,50.5 24.1,52.7 24.9,56.0 22.0,54.2 19.1,56.0 19.9,52.7 17.2,50.5 20.7,50.2" fill="#8a8f99"/><polygon points="78.0,47.0 79.3,50.2 82.8,50.5 80.1,52.7 80.9,56.0 78.0,54.2 75.1,56.0 75.9,52.7 73.2,50.5 76.7,50.2" fill="#8a8f99"/><text x="52" y="69" text-anchor="middle" font-size="58" font-weight="900" font-family="Georgia,serif" fill="#4d5158" opacity=".55">1</text><text x="50" y="67" text-anchor="middle" font-size="58" font-weight="900" font-family="Georgia,serif" fill="url(#zg)" stroke="#5d616a" stroke-width="1.2" paint-order="stroke">1</text></svg>';
 let dcNoise = null;
 function dcSnd(kind) {
   const a = cpCtx(); if (!a) return; const T = a.currentTime;
@@ -868,13 +869,14 @@ function dcSnd(kind) {
   else { ping(T, 3100, 0.35, 0.5); [0.95, 1.12, 1.22, 1.28].forEach((d, k) => ping(T + d, 2600 + k * 140, 0.28 / (k + 1) + 0.05, 0.28)); }
 }
 function DiceCoin(c) {
-  const r = ui.dc = ui.dc || { mode: 'coin', n: 1, sides: 6, cnt: { K: 0, Z: 0 }, last: null };
+  const r = ui.dc = ui.dc || { mode: 'stud', n: 1, sides: 6, cnt: { K: 0, Z: 0 }, last: null };
   const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const face = v => r.sides === 6 && v ? `<div class="die">${Array.from({ length: 9 }, (_, i) => `<i class="${pips[v].includes(i) ? 'p' : ''}"></i>`).join('')}</div>` : `<div class="die dn">${v || '?'}</div>`;
   let main;
-  if (r.mode === 'coin') main = `<div class="cwrap" id="cwrap" ${A('coinGo')}><div class="ci" id="coin" style="transform:rotateX(${r.ang || 0}deg)"><div class="cf cfk">${COIN_K}</div><div class="cf cfz">${COIN_Z}</div></div></div></div><p class="cres">${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : 'Tippen oder werfen'}</p><button class="rbtn" ${A('coinGo')}>WERFEN</button>`;
+  if (r.mode === 'stud') main = RandBody(c);
+  else if (r.mode === 'coin') main = `<div class="cwrap" id="cwrap" ${A('coinGo')}><div class="ci" id="coin" style="transform:rotateX(${r.ang || 0}deg)"><div class="cf cfk">${COIN_K}</div><div class="cf cfz">${COIN_Z}</div></div></div></div><p class="cres">${r.last === 'Z' ? 'Zahl' : r.last === 'K' ? 'Kopf' : 'Tippen oder werfen'}</p><button class="rbtn" ${A('coinGo')}>WERFEN</button>`;
   else main = `<div class="dice" id="dice">${(r.vals || Array(r.n).fill(0)).map(face).join('')}</div><button class="rbtn" ${A('diceGo')}>WÜRFELN</button>${r.vals && r.n > 1 ? `<p class="muted">Summe: <b>${r.vals.reduce((a, b) => a + b, 0)}</b></p>` : ''}${chips([[1, '1 Würfel'], [2, '2 Würfel'], [3, '3 Würfel'], [4, '4 Würfel']], r.n, 'dcN')}${chips([[6, 'W6'], [12, 'W12'], [20, 'W20']], r.sides, 'dcS')}`;
-  return `${topBar('Würfel & Münze', c.name, `c/${c.id}`)}<main style="align-items:center">${chips([['coin', 'Münze'], ['dice', 'Würfel']], r.mode, 'dcMode')}${main}</main>`;
+  return `${topBar('Zufallsgenerator', c.name, `c/${c.id}`)}<main style="align-items:center">${chips([['stud', 'Schüler:in'], ['coin', 'Münze'], ['dice', 'Würfel']], r.mode, 'dcMode')}${main}</main>`;
 }
 const dcBuzz = n => { try { navigator.vibrate && navigator.vibrate(n); } catch (e) { } };
 Object.assign(actions, {
@@ -900,6 +902,7 @@ Object.assign(actions, {
 function seatInit(c) {
   const s = c.seat = c.seat || { rows: 5, cols: 6, gap: 2, pl: [] };
   const n = s.rows * s.cols; s.pl = s.pl.slice(0, n); while (s.pl.length < n) s.pl.push(null);
+  s.rm = (s.rm || []).slice(0, n); while (s.rm.length < n) s.rm.push(false); s.pl = s.pl.map((x, i) => s.rm[i] ? null : x);
   const ids = new Set(c.st.map(x => x.id)); s.pl = s.pl.map(x => ids.has(x) ? x : null);
   const seen = new Set(); s.pl = s.pl.map(x => { if (x && seen.has(x)) return null; if (x) seen.add(x); return x; });
   return s;
@@ -911,6 +914,7 @@ function seatGrid(c, s, sel) {
   for (let r = s.rows - 1; r >= 0; r--) for (let k = 0; k < s.cols; k++) {
     const i = r * s.cols + k, id = s.pl[i], x = id && st(id), gap = s.gap && k > 0 && k % s.gap === 0;
     if (gap) cells.push('<div></div>');
+    if (s.rm[i]) { cells.push(ui.seatEdit ? `<div class="seat rmv" ${A('seatTap', i)}>✕</div>` : '<div></div>'); continue; }
     cells.push(`<div class="seat ${x ? 'f' : ''} ${sel && sel.t === 's' && sel.i === i ? 'sel' : ''} ${x && x.s === 'W' ? 'w' : ''}" ${A('seatTap', i)}>${x ? seatNm(x.n) : ''}</div>`);
   }
   return `<div class="seatgrid" style="grid-template-columns:${Array.from({ length: s.cols }, (_, k) => (s.gap && k > 0 && k % s.gap === 0 ? '12px ' : '') + 'minmax(0,1fr)').join(' ')}">${cells.join('')}</div>`;
@@ -920,33 +924,65 @@ function Seat(c) {
   return `${topBar('Sitzplan', c.name, `c/${c.id}`)}<main>
     <div class="card seatset"><label>Reihen <input type="number" inputmode="numeric" min="1" max="12" data-seat="rows" value="${s.rows}"></label><label>Plätze je Reihe <input type="number" inputmode="numeric" min="1" max="12" data-seat="cols" value="${s.cols}"></label>
     <label>Gang nach jeder <select data-seat="gap">${[[0, 'kein Gang'], [2, '2. Spalte'], [3, '3. Spalte'], [4, '4. Spalte']].map(([v, l]) => `<option value="${v}" ${s.gap === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    <div class="row"><button class="btn" ${A('seatRand')}>Zufällig verteilen</button><button class="btn sec" ${A('seatAbc')}>Alphabetisch</button></div>
+    <div class="row"><button class="btn" ${A('seatRand')}>Zufällig verteilen</button><button class="btn sec" ${A('seatAbc')}>Alphabetisch</button><button class="btn sec" ${A('seatClear')}>Leeren</button></div>
+    <div class="row"><button class="btn sec" ${A('seatPrint')}>🖨 Drucken</button><button class="btn sec" ${A('seatShare')}>⬆ Teilen (PDF)</button></div>
+    <button class="btn ${ui.seatEdit ? '' : 'sec'}" ${A('seatEditT')}>${ui.seatEdit ? '✓ Fertig mit Plätze bearbeiten' : 'Plätze entfernen / hinzufügen'}</button>
+    ${ui.seatEdit ? '<p class="muted small">Platz antippen = entfernen (z. B. weil die Reihe kürzer ist). ✕ antippen = Platz wieder hinzufügen.</p>' : ''}
     ${seatGrid(c, s, sel)}
     <div class="board">Tafel / Lehrertisch</div>
     <p class="muted small">Die erste Reihe ist direkt beim Lehrertisch (unten), von dort wird auch beim alphabetischen Verteilen gesetzt. Platz antippen, dann einen zweiten Platz antippen: die beiden tauschen. Oder zuerst eine Person aus der Liste unten antippen und dann den Platz.</p>
     ${rest.length ? `<h3>Noch ohne Platz</h3><div class="seatrest">${rest.map(x => `<button class="chip ${sel && sel.t === 'p' && sel.id === x.id ? 'on' : ''}" ${A('seatPick', x.id)}>${esc(x.n)}</button>`).join('')}</div>` : ''}
-    <div class="row"><button class="btn sec" ${A('seatClear')}>Leeren</button><button class="btn sec" ${A('seatPrint')}>Drucken</button></div></main>`;
+</main>`;
+}
+function seatPdf(c) {
+  const s = seatInit(c), st = id => c.st.find(x => x.id === id), W = 842, H = 595, M = 30, GP = 16, SP = 6;
+  const ng = s.gap ? Math.floor((s.cols - 1) / s.gap) : 0, cw = (W - 2 * M - ng * GP - (s.cols - 1) * SP) / s.cols, base = 80, top = 62, ch = Math.min(86, (H - top - base - (s.rows - 1) * SP) / s.rows);
+  const L1 = t => String(t).replace(/[^\x00-\xFF]/g, '?').replace(/[\\()]/g, m => '\\' + m);
+  const tw = (t, sz) => t.length * sz * 0.52;
+  let o = '';
+  const txt = (t, x, y, sz, f) => { o += `BT /${f} ${sz.toFixed(1)} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${L1(t)}) Tj ET\n`; };
+  const ctr = (t, cx, y, sz, f) => txt(t, cx - tw(t, sz) / 2, y, sz, f);
+  ctr('Sitzplan ' + c.name, W / 2, H - 38, 20, 'F2');
+  const bw = Math.min(360, W - 2 * M);
+  o += `0.18 0.31 0.23 rg ${(W / 2 - bw / 2).toFixed(1)} 30 ${bw} 26 re f\n`; o += '1 1 1 rg\n'; ctr('Tafel / Lehrertisch', W / 2, 38, 12, 'F1'); o += '0 g\n';
+  for (let r = 0; r < s.rows; r++) for (let k = 0; k < s.cols; k++) {
+    const i = r * s.cols + k; if (s.rm[i]) continue;
+    const gaps = s.gap ? Math.floor(k / s.gap) : 0, x = M + k * (cw + SP) + gaps * GP, y = base + r * (ch + SP), p = st(s.pl[i]);
+    o += p ? (p.s === 'W' ? '0.98 0.9 0.95 rg ' : '0.89 0.94 0.99 rg ') : '1 1 1 rg '; o += '0.25 G 1 w ' + `${x.toFixed(1)} ${y.toFixed(1)} ${cw.toFixed(1)} ${ch.toFixed(1)} re B\n`; o += '0 g\n';
+    if (p) {
+      const t = String(p.n).trim().split(/\s+/), l1 = t[0], l2 = t.slice(1).join(' '), m = Math.max(l1.length, l2.length, 1), sz = Math.max(6, Math.min(15, (cw - 6) / (m * 0.52)));
+      ctr(l1, x + cw / 2, y + ch / 2 + (l2 ? 3 : -sz / 3), sz, 'F2'); if (l2) ctr(l2, x + cw / 2, y + ch / 2 - sz - 1, sz, 'F1');
+    }
+  }
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>`, `<< /Length ${o.length} >>\nstream\n${o}endstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+  let pdf = '%PDF-1.4\n'; const off = [];
+  objs.forEach((b, i) => { off.push(pdf.length); pdf += `${i + 1} 0 obj\n${b}\nendobj\n`; });
+  const xr = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const u = new Uint8Array(pdf.length); for (let i = 0; i < pdf.length; i++) u[i] = pdf.charCodeAt(i) & 255; return u;
 }
 Object.assign(actions, {
+  seatEditT: () => { ui.seatEdit = !ui.seatEdit; ui.seatSel = null; render(); },
   seatTap: i => { const c = curClass(), s = seatInit(c), sel = ui.seatSel;
+    if (ui.seatEdit) { s.rm[i] = !s.rm[i]; if (s.rm[i]) s.pl[i] = null; save(); render(); return; }
     if (sel && sel.t === 'p') { const o = s.pl.indexOf(sel.id); if (o >= 0) s.pl[o] = null; s.pl[i] = sel.id; ui.seatSel = null; }
     else if (sel && sel.t === 's') { if (sel.i !== i) { const t = s.pl[i]; s.pl[i] = s.pl[sel.i]; s.pl[sel.i] = t; } ui.seatSel = null; }
     else ui.seatSel = s.pl[i] ? { t: 's', i } : null;
     save(); render(); },
   seatPick: id => { ui.seatSel = ui.seatSel && ui.seatSel.id === id ? null : { t: 'p', id }; render(); },
-  seatRand: () => { const c = curClass(), s = seatInit(c), slots = shuf(s.pl.map((_, i) => i)), ids = shuf(c.st.map(x => x.id)); s.pl = s.pl.map(() => null); ids.slice(0, slots.length).forEach((id, k) => { s.pl[slots[k]] = id; }); ui.seatSel = null; save(); render(); },
-  seatAbc: () => { const c = curClass(), s = seatInit(c), ids = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de')).map(x => x.id); s.pl = s.pl.map((_, i) => ids[i] || null); ui.seatSel = null; save(); render(); },
+  seatRand: () => { const c = curClass(), s = seatInit(c), slots = shuf(s.pl.map((_, i) => i).filter(i => !s.rm[i])), ids = shuf(c.st.map(x => x.id)); s.pl = s.pl.map(() => null); ids.slice(0, slots.length).forEach((id, k) => { s.pl[slots[k]] = id; }); ui.seatSel = null; save(); render(); },
+  seatAbc: () => { const c = curClass(), s = seatInit(c), ids = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de')).map(x => x.id); let q = 0; s.pl = s.pl.map((_, i) => s.rm[i] ? null : (ids[q++] || null)); ui.seatSel = null; save(); render(); },
   seatClear: () => { const c = curClass(), s = seatInit(c); s.pl = s.pl.map(() => null); ui.seatSel = null; save(); render(); },
+  seatShare: async () => { const c = curClass(); try { await shareFile(new Blob([seatPdf(c)], { type: 'application/pdf' }), `Sitzplan ${c.name}.pdf`); } catch (e) { toast('PDF konnte nicht erstellt werden'); } },
   seatPrint: () => { const c = curClass(), s = seatInit(c), st = id => c.st.find(x => x.id === id);
-    let t = '<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:8px"><tr>'; t = `<h2 style="text-align:center">Sitzplan ${esc(c.name)}</h2>` + t.slice(t.indexOf('<table'));
-    for (let r0 = 0; r0 < s.rows; r0++) { const r = s.rows - 1 - r0; if (r0) t += '<tr>'; for (let k = 0; k < s.cols; k++) { const x = st(s.pl[r * s.cols + k]), gap = s.gap && k > 0 && k % s.gap === 0; t += `<td style="border:1.5px solid #333;border-radius:6px;height:64px;text-align:center;font-size:13px;${gap ? 'border-left-width:1.5px;' : ''}">${x ? seatNm(x.n) : ''}</td>${s.gap && (k + 1) % s.gap === 0 && k + 1 < s.cols ? '<td style="width:20px"></td>' : ''}`; } t += '</tr>'; }
+    let t = '<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:8px"><tr>'; t = `<h2 style="text-align:center;margin:0 0 6px">Sitzplan ${esc(c.name)}</h2>` + t.slice(t.indexOf('<table'));
+    for (let r0 = 0; r0 < s.rows; r0++) { const r = s.rows - 1 - r0; if (r0) t += '<tr>'; for (let k = 0; k < s.cols; k++) { const x = st(s.pl[r * s.cols + k]), gap = s.gap && k > 0 && k % s.gap === 0; t += `<td style="${s.rm[r * s.cols + k] ? 'border:0;' : 'border:1.5px solid #333;'}border-radius:6px;height:${Math.max(44, Math.min(96, Math.floor(520 / s.rows)))}px;text-align:center;font-size:${s.cols > 8 ? 12 : 15}px;${gap ? 'border-left-width:1.5px;' : ''}">${x ? seatNm(x.n) : ''}</td>${s.gap && (k + 1) % s.gap === 0 && k + 1 < s.cols ? '<td style="width:20px"></td>' : ''}`; } t += '</tr>'; }
     t += '</table><div style="text-align:center;border:2px solid #333;padding:6px;margin:12px auto 0;width:40%">Tafel / Lehrertisch</div>'; wkPrint(t, true); }
 });
 document.addEventListener('change', e => {
   const el = e.target.closest && e.target.closest('[data-seat]'); if (!el) return; const c = curClass(); if (!c) return; const s = seatInit(c), k = el.dataset.seat, v = Math.max(k === 'gap' ? 0 : 1, Math.min(12, Math.round(+el.value) || 0));
   if (k === 'gap') s.gap = v; else {
-    const old = { rows: s.rows, cols: s.cols, pl: s.pl.slice() }; s.rows = k === 'rows' ? v : s.rows; s.cols = k === 'cols' ? v : s.cols; s.pl = Array(s.rows * s.cols).fill(null);
-    for (let r = 0; r < Math.min(old.rows, s.rows); r++) for (let q = 0; q < Math.min(old.cols, s.cols); q++) s.pl[r * s.cols + q] = old.pl[r * old.cols + q];
+    const old = { rows: s.rows, cols: s.cols, pl: s.pl.slice(), rm: s.rm.slice() }; s.rows = k === 'rows' ? v : s.rows; s.cols = k === 'cols' ? v : s.cols; s.pl = Array(s.rows * s.cols).fill(null); s.rm = Array(s.rows * s.cols).fill(false);
+    for (let r = 0; r < Math.min(old.rows, s.rows); r++) for (let q = 0; q < Math.min(old.cols, s.cols); q++) { s.pl[r * s.cols + q] = old.pl[r * old.cols + q]; s.rm[r * s.cols + q] = old.rm[r * old.cols + q]; }
   }
   ui.seatSel = null; save(); render();
 });

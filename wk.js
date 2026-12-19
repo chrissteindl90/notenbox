@@ -32,11 +32,22 @@ function wkNewObj(kind, cfg) {
   t.title = ({ tour: 'Turnier', bjs: 'Bundesjugendspiele', wb: 'BJS Wettbewerb', k5: 'Schulischer 5-Kampf', j10: 'Jedermanns-10-Kampf' })[kind];
   return t;
 }
+const WK_COL = { tour: ['#e3f0ff', '#1f5fae'], bjs: ['#e4f6e6', '#2e7d3a'], wb: ['#e8f6f3', '#1c7f72'], k5: ['#fff1d9', '#b86a00'], j10: ['#f3e5f8', '#8a3fa3'] };
+const WK_MON = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], WK_MONF = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function wkList(l) {
+  const item = t => {
+    const d = /^\d{4}-\d{2}-\d{2}/.test(t.date || '') ? t.date : '', [bg, fg] = WK_COL[t.kind] || ['#eee', '#444'], n = t.kind === 'tour' ? (t.ent.length || t.people.length) : t.people.length;
+    return `<button class="wkr" ${A('nav', 'wk/' + t.id)}><span class="wkd" style="background:${bg};color:${fg}">${d ? `<b>${+d.slice(8, 10)}</b><i>${WK_MON[+d.slice(5, 7) - 1]}</i>` : '<b>–</b>'}</span><span class="wkt"><b>${esc(t.title)}</b><small><span class="wkk" style="background:${bg};color:${fg}">${esc(wkKind[t.kind])}</span> ${n} ${t.kind === 'tour' ? 'Teilnehmer' : 'Teilnehmende'}</small></span><b class="wkc">›</b></button>`;
+  };
+  const key = t => (t.date || '').slice(0, 7) || '0000', srt = l.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created), grp = [];
+  srt.forEach(t => { const k = key(t); let g = grp.find(x => x.k === k); if (!g) grp.push(g = { k, a: [] }); g.a.push(t); });
+  return grp.map(g => `<h3 class="wkh">${g.k === '0000' ? 'Ohne Datum' : WK_MONF[+g.k.slice(5, 7) - 1] + ' ' + g.k.slice(0, 4)}<span>${g.a.length}</span></h3><div class="card wkl">${g.a.map(item).join('')}</div>`).join('');
+}
 function WkHome() {
   const l = wkL().slice().sort((a, b) => b.created - a.created);
   return `${topBar('Wettkämpfe', 'Tools', ui.wkBack || '', 1)}<main>
     <button class="btn" ${A('wkNewMenu')}>+ Neuer Wettkampf</button>
-    ${l.length ? l.map(t => `<button class="arow" ${A('nav', 'wk/' + t.id)}><span><b>${esc(t.title)}</b><br><small>${esc(wkKind[t.kind])} · ${t.kind === 'tour' ? (t.ent.length || t.people.length) + ' Teilnehmer' : t.people.length + ' Teilnehmende'} · ${fmtDate(t.date)}</small></span><b>›</b></button>`).join('') : '<p class="muted">Noch kein Wettkampf angelegt. Starte mit „Neuer Wettkampf“ – es gibt fertige Vorlagen.</p>'}
+    ${l.length ? wkList(l) : '<p class="muted">Noch kein Wettkampf angelegt. Starte mit „Neuer Wettkampf“ – es gibt fertige Vorlagen.</p>'}
   </main>`;
 }
 
