@@ -354,9 +354,18 @@ function addParsed(rows) {
 
 /* ---------- Excel ---------- */
 const r1 = v => v == null ? '' : Math.round(v * 10) / 10;
+const MON_DE = { jan: 1, jän: 1, jaen: 1, feb: 2, mär: 3, mar: 3, maer: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 function toISO(x) {
-  let m; if ((m = x.match(/^(\d{4})-(\d{2})-(\d{2})/))) return m[0];
-  if ((m = x.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/))) { let y = +m[3]; if (y < 100) y += y > 30 ? 1900 : 2000; return `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; }
+  const pad = n => String(n).padStart(2, '0'), ymd = (y, m, d) => { y = +y; m = +m; d = +d; if (y < 100) y += y > 30 ? 1900 : 2000; return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${pad(m)}-${pad(d)}` : ''; };
+  if (x instanceof Date) return isNaN(x) ? '' : ymd(x.getFullYear(), x.getMonth() + 1, x.getDate());
+  if (typeof x === 'number') { if (x > 5000 && x < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(x) * 86400000); return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); } return ''; }
+  x = String(x == null ? '' : x).trim(); if (!x) return '';
+  let m;
+  if ((m = x.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return ymd(m[1], m[2], m[3]);
+  if ((m = x.match(/^(\d{1,2})\s*[.\-]\s*(\d{1,2})\s*[.\-]\s*(\d{2,4})/))) return ymd(m[3], m[2], m[1]);
+  if ((m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) { let a1 = +m[1], b1 = +m[2]; return b1 > 12 ? ymd(m[3], a1, b1) : ymd(m[3], b1, a1); }
+  if ((m = x.match(/^(\d{1,2})\.?\s*([A-Za-zäöüÄÖÜ]{3,9})\.?\s*(\d{2,4})/))) { const mo = MON_DE[m[2].toLowerCase().slice(0, 3)]; if (mo) return ymd(m[3], mo, m[1]); }
+  if (/^\d{5}$/.test(x)) return toISO(+x);
   return '';
 }
 const _ls = {};
@@ -1102,19 +1111,20 @@ Object.assign(actions, {
 
 /* ---------- Schulliste + Mittester:innen ---------- */
 function plParse(rows) {
-  const out = []; let hd = null, start = 0;
-  const first = (rows[0] || []).map(x => String(x == null ? '' : x).trim().toLowerCase());
-  if (first.some(x => /^(klasse|nachname|vorname|name|familienname|geb|geburt|geschlecht)/.test(x))) {
-    hd = { k: first.findIndex(x => /^klasse/.test(x)), nn: first.findIndex(x => /^(nachname|familienname)/.test(x)), vn: first.findIndex(x => /^vorname/.test(x)), n: first.findIndex(x => /^(name|schüler)/.test(x)), s: first.findIndex(x => /^(geschlecht|sex|m\/w)/.test(x)), b: first.findIndex(x => /^(geb|geburt)/.test(x)) }; start = 1;
+  const out = []; let hd = null, start = 0, first = [];
+  const HX = /^(kl\b|kl\.|klasse|nachname|vorname|name|familienname|zuname|schüler|geb|geburt|geschlecht|sex|gender|m\/w)/;
+  for (let ri = 0; ri < Math.min(8, rows.length); ri++) { const f = (rows[ri] || []).map(x => String(x == null ? '' : x).trim().toLowerCase()); if (f.filter(x => HX.test(x)).length >= 2 || (ri === 0 && f.some(x => HX.test(x)))) { first = f; start = ri; break; } }
+  if (first.length) {
+    hd = { k: first.findIndex(x => /^(klasse|kl\b|kl\.)/.test(x)), nn: first.findIndex(x => /^(nachname|familienname|zuname)/.test(x)), vn: first.findIndex(x => /^vorname/.test(x)), n: first.findIndex(x => /^(name|schüler)/.test(x)), s: first.findIndex(x => /^(geschlecht|sex|gender|m\/w)/.test(x)), b: first.findIndex(x => /^(geb|geburt)/.test(x)) }; start += 1;
   }
   rows.slice(start).forEach(r0 => {
-    const r = (r0 || []).map(x => (x == null ? '' : String(x).trim())); if (!r.some(Boolean)) return;
+    const rr = (r0 || []).map(x => (x == null ? '' : x)), r = rr.map(x => (x instanceof Date ? toISO(x) : String(x).trim())); if (!r.some(Boolean)) return;
     let k = '', s = 'M', b = '', name = '';
     if (hd) {
-      k = hd.k >= 0 ? r[hd.k] : ''; b = hd.b >= 0 && r[hd.b] ? toISO(r[hd.b]) : ''; if (hd.s >= 0 && r[hd.s]) s = /^(w|weiblich|g)$/i.test(r[hd.s]) ? 'W' : 'M';
+      k = hd.k >= 0 ? r[hd.k] : ''; b = hd.b >= 0 && rr[hd.b] !== '' ? toISO(rr[hd.b]) : ''; if (hd.s >= 0 && r[hd.s]) s = /^(w|weiblich|g)$/i.test(r[hd.s]) ? 'W' : 'M';
       name = hd.nn >= 0 ? [r[hd.nn], hd.vn >= 0 ? r[hd.vn] : ''].filter(Boolean).join(' ') : (hd.n >= 0 ? r[hd.n] : '');
     } else {
-      const nm = []; r.forEach(x => { if (!x) return; if (/^(m|w|männlich|weiblich|b|g)$/i.test(x)) s = /^(w|weiblich|g)$/i.test(x) ? 'W' : 'M'; else if (/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(x) || /^\d{4}-\d{2}-\d{2}/.test(x)) b = toISO(x); else if (/^\d{1,2}\s?[A-Za-z]{1,3}$/.test(x)) k = x; else if (/^[\d.,]+$/.test(x)) { } else nm.push(x); });
+      const nm = []; r.forEach(x => { if (!x) return; if (/^(m|w|männlich|weiblich|b|g)$/i.test(x)) s = /^(w|weiblich|g)$/i.test(x) ? 'W' : 'M'; else if (toISO(x) && !/^\d{1,4}$/.test(x) || /^\d{5}$/.test(x)) b = toISO(x); else if (/^\d{1,2}\s?[A-Za-z]{1,3}$/.test(x)) k = x; else if (/^[\d.,]+$/.test(x)) { } else nm.push(x); });
       name = nm.slice(0, 2).join(' ');
     }
     name = name.replace(/\s+/g, ' ').trim(); if (!name) return; k = String(k || '').replace(/\s+/g, '').toUpperCase();
@@ -1160,9 +1170,9 @@ document.addEventListener('change', async e => {
     const file = t.files[0]; let rows;
     try {
       if (/\.(csv|txt)$/i.test(file.name)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; rows = tx.split(/\r?\n/).map(l => l.split(sep)); }
-      else { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, dateNF: 'dd.mm.yyyy' }); }
+      else { await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }); }
       const l = plParse(rows); if (!l.length) { toast('Keine Personen gefunden'); }
-      else if (!(db.pool && db.pool.list.length) || confirm(`${l.length} Personen einlesen? Die bisherige Schulliste (${db.pool.list.length}) wird ersetzt.`)) { db.pool = { list: l, at: todayStr() }; save(); toast(l.length + ' Personen eingelesen'); render(); }
+      else if (!(db.pool && db.pool.list.length) || confirm(`${l.length} Personen einlesen? Die bisherige Schulliste (${db.pool.list.length}) wird ersetzt.`)) { db.pool = { list: l, at: todayStr() }; save(); const nb = l.filter(x => x.b).length; toast(l.length + ' Personen eingelesen, ' + nb + ' mit Geburtsdatum'); render(); }
     } catch (x) { toast('Datei konnte nicht gelesen werden'); }
     t.value = '';
   } else if (t.id === 'plk') { ui.pool.k = t.value; render(); }
