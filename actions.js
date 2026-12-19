@@ -557,7 +557,8 @@ function Cooper(c) {
       <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Cooper-Test starten (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
       <p class="muted">Wer läuft mit?</p>
       <div class="row"><button class="btn sec" ${A('cpAll', 1)}>Alle</button><button class="btn sec" ${A('cpAll', 0)}>Keiner</button><button class="btn sec" ${A('cpAll', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
-      <div class="card">${allSt(c).map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div></main>`;
+      <div class="card">${allSt(c).map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+      <button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button></main>`;
   }
   setTimeout(cpEnsure, 0);
   const run = cp.phase === 'run', ready = cp.phase === 'ready', names = id => esc(stud(c, id).n);
@@ -568,8 +569,9 @@ function Cooper(c) {
   return `${topBar('Cooper-Test zählen', c.name, back)}<main>
     <div class="cpT ${run || ready ? '' : 'end'}" id="cpT">${cpFmt(ready ? 720 : run ? cpLeft() : 0)}</div>
     <p class="muted small" style="text-align:center">${ready ? 'Alle bereit? Mit „Start“ beginnt der 12-Minuten-Timer.' : run ? 'Tipp auf den Namen = eine Runde mehr. Der/die Läufer:in rutscht nach unten.' : 'Zeit ist aus. Noch Viertel-Runden ergänzen, dann übernehmen.'}</p>
+    ${ready ? `<button class="btn" ${A('cpGo')}>▶ Start (12:00)</button>` : ''}
     <div class="card">${rows}</div>
-    ${ready ? `<button class="btn" ${A('cpGo')}>▶ Start (12:00)</button><button class="btn sec" ${A('cpBack')}>Zurück zur Auswahl</button>` : run ? `<button class="btn sec" ${A('cpEnd')}>Vorzeitig beenden</button>` : `<button class="btn" ${A('cpFin')}>Fertig: Werte den Schüler:innen zuordnen</button>`}
+    ${ready ? `<button class="btn sec" ${A('cpBack')}>Zurück zur Auswahl</button>` : run ? `<button class="btn sec" ${A('cpEnd')}>Vorzeitig beenden</button>` : `<button class="btn" ${A('cpFin')}>Fertig: Werte den Schüler:innen zuordnen</button>`}
     ${ready ? '' : `<button class="btn danger" ${A('cpCancel')}>Abbrechen (nichts speichern)</button>`}</main>`;
 }
 Object.assign(actions, {
@@ -1044,7 +1046,8 @@ function Shuttle(c) {
     <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Erklärung, Level-Tabelle, VO2max</button>
     <p class="muted">Wer läuft mit?</p>
     <div class="row"><button class="btn sec" ${A('shAll', 1)}>Alle</button><button class="btn sec" ${A('shAll', 0)}>Keiner</button><button class="btn sec" ${A('shAll', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
-    <div class="card">${allSt(c).map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div></main>`; }
+    <div class="card">${allSt(c).map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+    <button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button></main>`; }
   setTimeout(() => { if (ui.sh && ui.sh.phase === 'run' && !shTimer) { shTimer = setInterval(shTick, 100); } }, 0);
   const names = id => esc(stud(c, id).n), fm = o => `${o.l}/${o.s}`;
   if (sh.phase === 'ready') return `${topBar('Shuttle Run', c.name, back)}<main>
@@ -1126,6 +1129,7 @@ Object.assign(actions, {
   plSort: ({ v }) => { ui.pool.sort = v; render(); },
   plPick: () => { document.getElementById('pfile').click(); },
   plClear: () => { if (!confirm('Schulliste löschen? Klassen und Mittester:innen bleiben unverändert.')) return; db.pool = { list: [], at: todayStr() }; save(); render(); },
+  plCol: k => { const P = ui.pool; P.col = P.col || {}; P.col[k] = !P.col[k]; const sc = window.scrollY; render(); window.scrollTo(0, sc); },
   plJump: i => { const e = document.getElementById('plg_' + i); if (e) e.scrollIntoView({ block: 'start' }); },
   plTap: id => {
     const P = ui.pool;
@@ -1188,7 +1192,8 @@ function Swim100(c) {
     <button class="btn" ${A('s1Next')} ${d.sel.length ? '' : 'disabled'}>Weiter: Bahnen zuweisen (${d.sel.length})</button>
     <p class="muted">Wer schwimmt mit?</p>
     <div class="row"><button class="btn sec" ${A('s1All', 1)}>Alle</button><button class="btn sec" ${A('s1All', 0)}>Keiner</button><button class="btn sec" ${A('s1All', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
-    <div class="card">${allSt(c).map(s => `<button class="arow ${d.sel.includes(s.id) ? 'on' : ''}" ${A('s1Sel', s.id)}><span>${esc(s.n)}</span><b>${d.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div></main>`;
+    <div class="card">${allSt(c).map(s => `<button class="arow ${d.sel.includes(s.id) ? 'on' : ''}" ${A('s1Sel', s.id)}><span>${esc(s.n)}</span><b>${d.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+    <button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button></main>`;
   }
   const nm = id => esc(stud(c, id).n), lb = id => `Bahn ${s1.lane[id]}`;
   if (s1.phase === 'lanes') {
@@ -1207,12 +1212,12 @@ function Swim100(c) {
   const ord = (a, b) => s1.lane[a] - s1.lane[b] || stud(c, a).n.localeCompare(stud(c, b).n, 'de');
   const run = s1.phase === 'run', act = s1.order.filter(id => s1.fin[id] == null).sort(ord), dn = s1.order.filter(id => s1.fin[id] != null).sort((a, b) => s1.fin[a] - s1.fin[b]);
   setTimeout(() => { if (ui.s1 && ui.s1.phase === 'run' && !s1Int) { s1Int = setInterval(s1Tick, 100); } s1Tick(); }, 0);
-  const fr = id => `<div class="cpd"><div class="cpn"><span>${nm(id)} · ${lb(id)}</span><b>${s1.fin[id] != null ? s1Fmt(s1.fin[id]) : '–'}</b></div><div class="cpq"><button class="cpm" ${A('s1Edit', id)}>✎ Zeit ändern</button>${run && s1.fin[id] != null ? `<button class="cpm" ${A('s1Re', id)}>↩ ins Rennen</button>` : ''}</div></div>`;
+  const fr = id => `<div class="cpd"><div class="cpn"><span>${nm(id)}</span><b>${s1.fin[id] != null ? s1Fmt(s1.fin[id]) : '–'}</b></div><div class="cpq"><button class="cpm" ${A('s1Edit', id)}>✎ Zeit ändern</button>${run && s1.fin[id] != null ? `<button class="cpm" ${A('s1Re', id)}>↩ Rennen</button>` : ''}</div></div>`;
   return `${topBar(T, c.name, back)}<main>
     <p class="muted small" style="text-align:center;margin:0">${s1.nl} ${s1.nl === 1 ? 'Bahn' : 'Bahnen'} · ${s1Lng(s1.len)}</p><div class="cpT" id="s1T">${s1Fmt(run ? Date.now() - s1.t0 : s1.stop)}</div>
-    ${run ? `<button class="btn" style="background:#c0392b" ${A('s1End')}>■ Rennen beenden</button><p class="muted small" style="text-align:center">Tippe den Namen, sobald die Person anschlägt.</p>`
-      : `<p class="muted">Rennen beendet. Zeiten prüfen, bei Bedarf ändern.</p><button class="btn" ${A('s1Fin')}>Fertig: Zeiten übernehmen</button><button class="btn sec" ${A('s1Resume')}>↩ Zurück zum Rennen</button>`}
-    <div class="card">${run ? act.map(id => `<div class="cprow"><button class="cpb" ${A('s1Hit', id)}><span><i class="tag">B${s1.lane[id]}</i> ${nm(id)}</span><b>Ziel</b></button></div>`).join('') : act.map(fr).join('')}${dn.map(fr).join('')}</div>
+    ${run ? `<button class="btn" style="background:#c0392b" ${A('s1End')}>■ Stopp</button><p class="muted small" style="text-align:center">Tippe den Namen, sobald die Person anschlägt.</p>`
+      : `<p class="muted">Rennen beendet. Zeiten prüfen, bei Bedarf ändern.</p><button class="btn" ${A('s1Fin')}>Fertig: Zeiten übernehmen</button><button class="btn sec" ${A('s1Resume')}>↩ Rennen</button>`}
+    ${[...new Set(s1.order.map(id => s1.lane[id]))].sort((x, y) => x - y).map(n => { const ids = s1.order.filter(id => s1.lane[id] === n), rn = ids.filter(id => s1.fin[id] == null).sort(ord), fn = ids.filter(id => s1.fin[id] != null).sort((x, y) => s1.fin[x] - s1.fin[y]); return `<div class="card s1l"><div class="s1h"><b>Bahn ${n}</b><span>${fn.length}/${ids.length} im Ziel</span></div>${rn.map(id => run ? `<div class="cprow"><button class="cpb" ${A('s1Hit', id)}><span>${nm(id)}</span><b>Ziel</b></button></div>` : fr(id)).join('')}${fn.map(fr).join('')}</div>`; }).join('')}
     <button class="btn danger" ${A('s1Cancel')}>Abbrechen (nichts speichern)</button></main>`;
 }
 Object.assign(actions, {
@@ -1243,3 +1248,20 @@ Object.assign(actions, {
     ui.s1 = null; s1Save(); ui.sport.cat = 'sw'; ui.sport.disc = 'sw_100'; save(); toast(n + ' Zeit' + (n === 1 ? '' : 'en') + ' übernommen'); nav(`c/${c.id}/sport`);
   }
 });
+
+/* Schulliste: Scroll-Leiste (Finger auf die Leiste: Wert wird groß, Liste springt mit) */
+(function () {
+  let act = null, last = -1;
+  const bub = () => { let b = document.getElementById('plbub'); if (!b) { b = document.createElement('div'); b.id = 'plbub'; document.body.appendChild(b); } return b; };
+  const hide = () => { const b = document.getElementById('plbub'); if (b) b.style.display = 'none'; document.querySelectorAll('#plrail .on').forEach(x => x.classList.remove('on')); };
+  function pick(e) {
+    const r = document.getElementById('plrail'); if (!r) return; const it = [...r.children], rc = r.getBoundingClientRect();
+    const i = Math.max(0, Math.min(it.length - 1, Math.floor((e.clientY - rc.top) / rc.height * it.length)));
+    it.forEach((x, k) => x.classList.toggle('on', k === i));
+    const b = bub(); b.textContent = it[i].textContent; b.style.fontSize = b.textContent.length > 2 ? '18px' : '24px'; b.style.top = Math.max(70, e.clientY - 30) + 'px'; b.style.display = 'flex';
+    if (i !== last) { last = i; const el = document.getElementById('plg_' + i); if (el) el.scrollIntoView({ block: 'start' }); try { navigator.vibrate && navigator.vibrate(6); } catch (x) { } }
+  }
+  document.addEventListener('pointerdown', e => { const r = e.target.closest && e.target.closest('#plrail'); if (!r) return; act = r; last = -1; try { r.setPointerCapture(e.pointerId); } catch (x) { } pick(e); e.preventDefault(); });
+  document.addEventListener('pointermove', e => { if (act) { pick(e); e.preventDefault(); } });
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (act) { act = null; hide(); } }));
+})();

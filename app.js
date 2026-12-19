@@ -328,12 +328,28 @@ function render() {
 }
 
 /* ---------- Screens ---------- */
+const nameKey = n => String(n || '').toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+const clsSet = k => {
+  const out = new Set(); let dg = '';
+  String(k || '').toLowerCase().split(/[,;\/&+\s]+/).filter(Boolean).forEach(tk => {
+    const m = tk.match(/^(\d*)([a-zäöü]*)$/); if (!m) { out.add(tk); return; }
+    if (m[1]) dg = m[1]; if (!m[2]) { if (m[1]) out.add(m[1]); return; }
+    m[2].split('').forEach(ch => out.add(dg + ch)); out.add(tk);
+  });
+  return out;
+};
 function birthdays(list) {
-  const t = todayStr(), out = [];
-  const known = new Set();
-  list.forEach(c => allSt(c).forEach(s => { known.add(s.n + '|' + (s.b || '')); }));
-  list.forEach(c => c.st.forEach(s => { if (s.b && s.b.slice(5) === t.slice(5)) out.push({ n: s.n, c: c.name, own: true, age: +t.slice(0, 4) - +s.b.slice(0, 4) }); }));
-  const oth = (db.pool && db.pool.list || []).filter(p => p.b && p.b.slice(5) === t.slice(5) && !known.has(p.n + '|' + p.b)).map(p => ({ n: p.n, c: p.k || '', own: false, age: +t.slice(0, 4) - +p.b.slice(0, 4) }));
+  const t = todayStr(), md = t.slice(5), y = +t.slice(0, 4), out = [], used = new Set(), P = (db.pool && db.pool.list) || [];
+  list.forEach(c => {
+    const cn = String(c.name || '').toLowerCase().replace(/[^a-z0-9äöü]/g, '');
+    c.st.forEach(s => {
+      const nk = nameKey(s.n), pm = P.find(p => nameKey(p.n) === nk && clsSet(p.k).has(cn));
+      if (pm) used.add(pm.id);
+      const b = s.b || (pm && pm.b) || '';
+      if (b && b.slice(5) === md) out.push({ n: s.n, c: c.name, own: true, age: y - +b.slice(0, 4) });
+    });
+  });
+  const oth = P.filter(p => p.b && p.b.slice(5) === md && !used.has(p.id)).map(p => ({ n: p.n, c: p.k || '', own: false, age: y - +p.b.slice(0, 4) }));
   oth.sort((x, y) => cmpK(x.c, y.c) || String(x.n).localeCompare(y.n, 'de'));
   return out.concat(oth);
 }
@@ -410,21 +426,38 @@ function plFiltered() {
   const P = ui.pool, q = P.q.trim().toLowerCase(), g = P.geb.trim().toLowerCase();
   let l = (db.pool && db.pool.list || []).filter(p => (!q || p.n.toLowerCase().includes(q)) && (!P.k || p.k === P.k) && (!g || (p.b || '').toLowerCase().includes(g) || fmtDate(p.b).toLowerCase().includes(g)));
   const nm = (x, y) => cmpSt(x, y);
-  if (P.sort === 'k') l.sort((x, y) => cmpK(x.k, y.k) || nm(x, y)); else if (P.sort === 'n') l.sort(nm); else l.sort((x, y) => (x.b || '9').localeCompare(y.b || '9') || nm(x, y));
+  if (P.sort === 'k') l.sort((x, y) => cmpK(x.k, y.k) || nm(x, y)); else if (P.sort === 'n') l.sort(nm); else { const cm = +todayStr().slice(5, 7), bk = p => p.b ? ((+p.b.slice(5, 7) - cm + 12) % 12) * 100 + +p.b.slice(8, 10) : 9999; l.sort((x, y) => bk(x) - bk(y) || nm(x, y)); }
   return l;
 }
+const PL_MF = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'], PL_MS = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 function plBody() {
-  const P = ui.pool, l = plFiltered(), tgt = P.target, c = tgt && tgt.cid ? cls(tgt.cid) : null;
-  const have = p => (tgt && tgt.t === 'form' ? ui.form && ui.form.st : c ? allSt(c) : []).some && (tgt && tgt.t === 'form' ? ui.form.st : c ? allSt(c) : []).some(x => x.n === p.n && (x.b || '') === (p.b || ''));
-  let out = '', last = null, heads = [];
+  const P = ui.pool, l = plFiltered(), tgt = P.target, c = tgt && tgt.cid ? cls(tgt.cid) : null, t = todayStr(), md = t.slice(5), ty = +t.slice(0, 4);
+  const cur = tgt && tgt.t === 'form' ? (ui.form ? ui.form.st : []) : c ? allSt(c) : [];
+  const have = p => tgt && cur.some(x => x.n === p.n && (x.b || '') === (p.b || ''));
+  const row = p => {
+    const sel = P.sel.includes(p.id), hv = have(p), col = p.s === 'W' ? '#D4537E' : '#378ADD', age = p.b ? ty - +p.b.slice(0, 4) - (p.b.slice(5) > md ? 1 : 0) : null;
+    let left = '', right = p.b ? fmtDate(p.b) : '';
+    if (P.sort === 'b') { left = `<span class="plchip ${p.b && p.b.slice(5) === md ? 't' : ''}">${p.b ? p.b.slice(8, 10) + '.' + p.b.slice(5, 7) + '.' : '–'}</span>`; right = p.b ? fmtDate(p.b) + ' · ' + age + ' J.' : ''; }
+    return `<button class="plr ${sel ? 'on' : ''}" style="border-left-color:${col}" ${A('plTap', p.id)}>${left}<span class="pln">${esc(p.n)}${P.sort === 'k' ? '' : ' <small>' + esc(p.k || '') + '</small>'}${hv ? ' <small>· schon dabei</small>' : ''}</span><span class="pld">${right}</span>${tgt ? `<b class="plck">${sel ? '✓' : ''}</b>` : ''}</button>`;
+  };
+  const G = [];
   l.forEach(p => {
-    const g = P.sort === 'k' ? (p.k || '–') : P.sort === 'n' ? (p.n[0] || '?').toUpperCase() : null;
-    if (g !== last && g != null) { last = g; heads.push(g); out += `<h3 class="plh" id="plg_${heads.length - 1}">${esc(g)}</h3>`; }
-    const sel = P.sel.includes(p.id), hv = tgt && have(p);
-    out += `<button class="arow ${sel ? 'on' : ''}" ${A('plTap', p.id)}><span>${esc(p.n)} <small class="muted">${P.sort === 'k' ? '' : esc(p.k || '') + ' · '}${p.b ? fmtDate(p.b) : ''}${hv ? ' · schon dabei' : ''}</small></span><b>${sel ? '✓' : ''}</b></button>`;
+    let key, lab, rl;
+    if (P.sort === 'k') { key = p.k || '–'; lab = key; rl = key; }
+    else if (P.sort === 'n') { key = (p.n[0] || '?').toUpperCase(); lab = key; rl = key; }
+    else { key = p.b ? p.b.slice(5, 7) : '00'; lab = p.b ? PL_MF[+key - 1] : 'Ohne Datum'; rl = p.b ? PL_MS[+key - 1] : '–'; }
+    let g = G[G.length - 1]; if (!g || g.key !== key) G.push(g = { key, lab, rl, a: [] }); g.a.push(p);
   });
-  const rail = (P.sort === 'k' || P.sort === 'n') && heads.length > 1 ? `<div class="plrail">${heads.map((h, i) => `<button ${A('plJump', i)}>${esc(h)}</button>`).join('')}</div>` : '';
-  return `<div class="card">${out || '<p class="muted">Keine Treffer.</p>'}</div>${rail}<p class="muted small">${l.length} von ${(db.pool && db.pool.list || []).length} Personen</p>`;
+  const col = P.col = P.col || {};
+  let out = '';
+  G.forEach((g, i) => {
+    if (P.sort === 'k') {
+      const m = g.a.filter(x => x.s !== 'W').length, w = g.a.length - m, cl = !!col[g.key];
+      out += `<button class="plkh" id="plg_${i}" ${A('plCol', g.key)}><b>${esc(g.lab)}</b><span>${g.a.length} ${g.a.length === 1 ? 'Schüler' : 'Schüler'} · ${m} M · ${w} W</span><i>${cl ? '⌃' : '⌄'}</i></button>${cl ? '' : g.a.map(row).join('')}`;
+    } else out += `<h3 class="plh" id="plg_${i}">${esc(g.lab)}</h3>${g.a.map(row).join('')}`;
+  });
+  const rail = G.length > 1 ? `<div class="plrail2" id="plrail">${G.map(g => `<b>${esc(g.rl)}</b>`).join('')}</div>` : '';
+  return `<div class="plwrap"><div class="plmain">${out || '<p class="muted">Keine Treffer.</p>'}</div>${rail}</div><p class="muted small">${l.length} von ${(db.pool && db.pool.list || []).length} Personen</p>`;
 }
 function Pool() {
   const P = ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }, tgt = P.target;
@@ -434,7 +467,7 @@ function Pool() {
     <div class="row"><button class="btn sec" ${A('plPick')}>Liste importieren (Excel / CSV)</button>${n ? `<button class="btn sec" ${A('plClear')}>Liste löschen</button>` : ''}</div>
     <input type="file" id="pfile" accept=".xlsx,.xls,.csv,.txt" hidden>
     <p class="muted small">Die Liste bleibt nur auf diesem Handy (in der Sicherung enthalten) und wird nie veröffentlicht. Spalten: Klasse, Nachname, Vorname (oder Name), M/W, Geburtsdatum.</p>
-    ${n ? `${chips([['k', 'nach Klasse'], ['n', 'nach Nachname'], ['b', 'nach Geb.datum']], P.sort, 'plSort')}
+    ${n ? `<div class="seg">${[['k', 'Klasse'], ['n', 'Name'], ['b', 'Geburtstag']].map(([v, t]) => `<button class="${P.sort === v ? 'on' : ''}" ${A('plSort', { v })}>${t}</button>`).join('')}</div>
     <div class="plf"><input id="plq" placeholder="Nachname" value="${esc(P.q)}"><input id="plgeb" placeholder="Geb. (z. B. 2011)" value="${esc(P.geb)}"><select id="plk"><option value="">Klasse: alle</option>${ks.map(k => `<option ${P.k === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
     <div id="plbody">${plBody()}</div>` : '<p class="muted">Noch keine Liste importiert.</p>'}
     ${tgt ? `<div class="plbar"><button class="btn" ${A('plApply')} ${P.sel.length ? '' : 'disabled'}>Übernehmen (${P.sel.length})</button></div>` : ''}
@@ -750,5 +783,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.43</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.47</p></main>`;
 }
