@@ -1415,12 +1415,3 @@ function ueKeep(draw, el) {
   });
   window.scrollTo(0, y);
 }
-// Übersicht: Klasse und Mittester:innen scrollen seitlich gemeinsam
-(() => {
-  const set = new WeakMap(); // zuletzt vom Partner übernommene Stelle, damit sich die Tabellen nicht gegenseitig zurückziehen
-  document.addEventListener('scroll', e => {
-    const t = e.target; if (!t.classList || !t.matches('.tbl.ue')) return;
-    const x = t.scrollLeft; if (set.has(t) && Math.abs(set.get(t) - x) < 1) return; set.delete(t);
-    document.querySelectorAll('.tbl.ue').forEach(o => { if (o === t || Math.abs(o.scrollLeft - x) < 1) return; o.scrollLeft = x; set.set(o, o.scrollLeft); });
-  }, { capture: true, passive: true });
-})();

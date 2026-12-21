@@ -852,8 +852,7 @@ function Uebersicht(c) {
   }
   return `${topBar('Übersicht', c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), 'c/' + c.id)}<main>
     ${semBar()}${subjs(c).length > 1 ? chips(ALLS.filter(k => has(c, k)).map(k => [k, SN[k]]), u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
-    <div class="tbl ue"><div class="r hd">${head}</div>${body}</div>
-    ${mtBody ? `<div style="height:22px"></div><h3>Mittester:innen</h3><div class="tbl ue"><div class="r hd">${head}</div>${mtBody}</div>` : ''}
+    <div class="tbl ue"><div class="uein"><div class="r hd">${head}</div>${body}${mtBody ? `<div class="uesep"><h3>Mittester:innen</h3></div><div class="r hd">${head}</div>${mtBody}` : ''}</div></div>
     <p class="muted small">Gesamt = Gesamtvorschlag (mit Mitarbeit); ohne Mitarbeitsnote steht die Leistung. Name antippen öffnet die Person${u.subj === 'sport' ? ', Kategorie antippen zeigt die einzelnen Disziplinen' : ''}. Durchschnitt = Schnitt der angezeigten Personen, leere Felder zählen nicht. Strich = noch nichts eingetragen.</p>
 </main>`;
 }
@@ -959,5 +958,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.67</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.68</p></main>`;
 }
