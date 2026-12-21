@@ -73,8 +73,10 @@ const actions = {
   unlock: id => { const c = cls(id); c.unlocked = !c.unlocked; save(); toast(c.unlocked ? 'Zur Bearbeitung freigegeben' : 'Wieder gesperrt (nur Ansicht)'); render(); },
   bdays: () => {
     const l = birthdays(db.classes.filter(c => (c.year || curSY()) === selSY())), own = l.filter(x => x.own), oth = l.filter(x => !x.own);
-    const row = x => `<div class="dl"><span>${esc(x.n)} (${esc(x.c)})</span><b>${x.age} Jahre</b></div>`;
-    overlay(`<h2>Geburtstage heute</h2><h3>Meine Klassen</h3>${own.length ? own.map(row).join('') : '<p class="muted">In deinen Klassen hat heute niemand Geburtstag.</p>'}${oth.length ? `<h3 style="margin-top:14px">Weitere aus der Schulliste</h3>${oth.map(row).join('')}` : ''}${!own.length && !oth.length ? '<p class="muted">Heute hat niemand Geburtstag.</p>' : ''}<p class="muted small">Tippen außerhalb schließt.</p>`);
+    const row = x => `<div class="bdr2 ${x.s === 'W' ? 'w' : x.s === 'M' ? 'm' : ''}"><div class="bdn">${esc(x.n)}<small>${esc(x.c)}</small></div><span class="bdy">${x.yr}</span><span class="bda">${x.age} J.</span></div>`;
+    const sec = (t, a) => a.length ? `<div class="bdh">${t} · ${a.length}</div>${a.map(row).join('')}` : '';
+    const dt = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
+    overlay(`<h2>Geburtstage heute</h2><div class="muted small" style="margin-bottom:8px">${esc(dt)} · ${l.length} ${l.length === 1 ? 'Person' : 'Personen'}</div>${sec('Meine Klassen', own)}${own.length ? '' : '<p class="muted">In deinen Klassen hat heute niemand Geburtstag.</p>'}${sec('Weitere aus der Schulliste', oth)}${l.length ? '' : '<p class="muted">Heute hat niemand Geburtstag.</p>'}<p class="muted small">Tippen außerhalb schließt.</p>`);
   },
   attPick: () => { const l = sortCls(db.classes.filter(c => (c.year || curSY()) === selSY() && !c.arch)); overlay(`<h2>Anwesenheit für …</h2>${l.map(c => `<button class="btn sec" ${A('attOpen', c.id)}>${esc(c.name)}</button>`).join('') || '<p class="muted">Keine Klasse in diesem Schuljahr.</p>'}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); }); },
   attOpen: id => { const c = cls(id); ui.att.subj = subjs(c)[0]; ui.att.tab = 'in'; ui.att.date = todayStr(); ui.as.sid = null; nav('c/' + id + '/att'); },
@@ -836,11 +838,11 @@ function kfhVal(c, s, k) {
   return '';
 }
 function KfHelp(c) {
-  const sts = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
+  const sts = c.st.slice().sort((a, b) => a.n.localeCompare(b.n, 'de')), mts = (c.mt || []).slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
   return `${topBar('Abtipphilfe Klug und Fit', c.name + (sem() ? ' · ' + sem() + '. Semester' : ' · Jahr (bester Wert)'), `c/${c.id}/sport`)}<main>
   <p class="muted small">Alphabetisch nach Nachname. Pro Messwert eine Liste.</p>
   <button class="btn" style="width:100%;margin-bottom:10px" ${A('kfhXlsx', c.id)}>Als Excel-Liste erstellen</button>
-  ${KFH.map(([k, l]) => `<div class="card kfh"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${l}</h3></div>${sts.map(s => { const v = kfhVal(c, s, k); return `<div class="kfr"><span>${esc(s.n)}</span><b>${v ? esc(v) : '–'}</b></div>`; }).join('')}</div>`).join('')}</main>`;
+  ${KFH.map(([k, l]) => `<div class="card kfh"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${l}</h3></div>${sts.map(s => { const v = kfhVal(c, s, k); return `<div class="kfr"><span>${esc(s.n)}</span><b>${v ? esc(v) : '–'}</b></div>`; }).join('')}</div>${mts.length ? `<div class="card kfh"><h3 style="margin:0">${l} · Mittester:innen</h3>${mts.map(s => { const v = kfhVal(c, s, k); return `<div class="kfr"><span>${esc(s.n)} <small class="muted">${esc(s.k || '')}</small></span><b>${v ? esc(v) : '–'}</b></div>`; }).join('')}</div>` : ''}`).join('')}</main>`;
 }
 Object.assign(actions, {
   kfhXlsx: async cid => {
@@ -849,6 +851,9 @@ Object.assign(actions, {
     _pre = ''; const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox';
     mkSheet(wb, { name: 'Klug und Fit', title: `Klug und Fit · ${c.name}${sem() ? ' · ' + sem() + '. Semester' : ''}`, headers: ['Name', 'Geburtsdatum', ...KFH.map(x => x[1])], widths: [28, 14, ...KFH.map(() => 14)],
       rows: sts.map(s => [s.n, s.b ? fmtDate(s.b) : '', ...KFH.map(([k]) => { const v = kfhVal(c, s, k); const n = num(v); return n != null ? n : v; })]) });
+    const mts = (c.mt || []).slice().sort((a, b) => a.n.localeCompare(b.n, 'de'));
+    if (mts.length) mkSheet(wb, { name: 'Mittester', title: `Klug und Fit · Mittester:innen von ${c.name}`, headers: ['Name', 'Klasse', 'Geburtsdatum', ...KFH.map(x => x[1])], widths: [28, 10, 14, ...KFH.map(() => 14)],
+      rows: mts.map(s => [s.n, s.k || '', s.b ? fmtDate(s.b) : '', ...KFH.map(([k]) => { const v = kfhVal(c, s, k); const n = num(v); return n != null ? n : v; })]) });
     await shareFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Klug und Fit ${c.name}.xlsx`);
   },
   kfhCopy: async ({ k, c: cid }) => {
@@ -1181,14 +1186,14 @@ function plParse(rows) {
   return out;
 }
 Object.assign(actions, {
-  plOpen: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = null; ui.pool.sel = []; nav('pool'); },
-  plFromForm: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'form' }; ui.pool.sel = []; nav('pool'); },
-  mtAdd: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'mt', cid: c.id }; ui.pool.sel = []; nav('pool'); },
+  plOpen: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = null; ui.pool.sel = []; ui.pool.col = {}; nav('pool'); },
+  plFromForm: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'form' }; ui.pool.sel = []; ui.pool.col = {}; nav('pool'); },
+  mtAdd: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'mt', cid: c.id }; ui.pool.sel = []; ui.pool.col = {}; ui.pool.sort = 'k'; ui.pool.q = ''; ui.pool.geb = ''; ui.pool.k = ''; nav('pool'); },
   plSort: ({ v }) => { ui.pool.sort = v; render(); },
   plPick: () => { document.getElementById('pfile').click(); },
   plClear: () => { if (!confirm('Schulliste löschen? Klassen und Mittester:innen bleiben unverändert.')) return; db.pool = { list: [], at: todayStr() }; save(); render(); },
-  plCol: k => { const P = ui.pool; P.col = P.col || {}; P.col[k] = !P.col[k]; const sc = window.scrollY; render(); window.scrollTo(0, sc); },
-  plJump: i => { const e = document.getElementById('plg_' + i); if (e) e.scrollIntoView({ block: 'start' }); },
+  plCol: k => { const P = ui.pool; P.col = P.col || {}; P.col[k] = P.col[k] === false ? true : false; const sc = window.scrollY; render(); window.scrollTo(0, sc); },
+  plJump: i => plGo(i),
   plTap: id => {
     const P = ui.pool;
     if (P.target) { P.sel = P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]; const sc = window.scrollY; render(); window.scrollTo(0, sc); return; }
@@ -1306,6 +1311,7 @@ Object.assign(actions, {
   }
 });
 
+function plGo(i) { const e = document.getElementById('plg_' + i); if (!e) return; const y = e.getBoundingClientRect().top + window.scrollY - 60; window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }); }
 /* Schulliste: Scroll-Leiste (Finger auf die Leiste: Wert wird groß, Liste springt mit) */
 (function () {
   let act = null, last = -1;
@@ -1316,7 +1322,7 @@ Object.assign(actions, {
     const i = Math.max(0, Math.min(it.length - 1, Math.floor((e.clientY - rc.top) / rc.height * it.length)));
     it.forEach((x, k) => x.classList.toggle('on', k === i));
     const b = bub(); b.textContent = it[i].textContent; b.style.fontSize = b.textContent.length > 2 ? '18px' : '24px'; b.style.top = Math.max(70, e.clientY - 30) + 'px'; b.style.display = 'flex';
-    if (i !== last) { last = i; const el = document.getElementById('plg_' + i); if (el) el.scrollIntoView({ block: 'start' }); try { navigator.vibrate && navigator.vibrate(6); } catch (x) { } }
+    if (i !== last) { last = i; plGo(i); try { navigator.vibrate && navigator.vibrate(6); } catch (x) { } }
   }
   document.addEventListener('pointerdown', e => { const r = e.target.closest && e.target.closest('#plrail'); if (!r) return; act = r; last = -1; try { r.setPointerCapture(e.pointerId); } catch (x) { } pick(e); e.preventDefault(); });
   document.addEventListener('pointermove', e => { if (act) { pick(e); e.preventDefault(); } });
