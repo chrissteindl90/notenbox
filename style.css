@@ -372,3 +372,14 @@ main.wk{max-width:1100px}
 .lz .mzh em{display:block;font-style:normal;font-weight:500;font-size:12px;line-height:1.25}.lz .mzh .cm{color:#1f5f9e}.lz .mzh .cw{color:#a8325a}
 .lzg.lzm{background:var(--c);border-color:var(--d);color:var(--t)}.lzk b{white-space:nowrap}@media(max-width:409px){.lzk b{font-size:20px}}
 .lzw .lzr{flex:1;width:auto;height:64px;font-size:24px;background:#fff}.lzw .lzr.on{background:var(--d)}
+/* Runden klein unter den Metern, Pizza-Symbol neben dem Wert */
+small.lap{display:block;font-size:12px!important;font-weight:400!important;color:var(--mu);line-height:1.2;margin-top:1px;white-space:nowrap}.pzz{font-style:normal;font-size:15px;margin-left:3px}
+.lza>b,.dl>b{text-align:right}.dl.pizza{padding-left:8px;padding-right:8px;border-radius:8px}
+
+/* Einzelansicht: Mitarbeit aufklappen */
+.arow.mabig,.arow.mabig b{font-family:inherit;font-size:18px}.madet{padding:10px 0}.madet h3{margin:14px 0 2px}
+
+/* Klettern: erreichte Markierung mit Note */
+.mzr.lz5 .mzl{flex-wrap:wrap;padding-top:8px;padding-bottom:10px}.lz5 .lzb{flex:1 1 100%;gap:5px}.lz5 .lzr{flex:1 1 0;min-width:0;width:auto;height:auto;min-height:50px;padding:4px 2px;font-size:12.5px;font-weight:600;line-height:1.2}.lz5 .lzr i{display:block;font-style:normal;font-weight:400;font-size:11.5px;color:var(--mu)}.lz5 .lzr.on i{color:#fff}@media(max-width:380px){.lz5 .lzb{gap:4px}.lz5 .lzr{font-size:11.5px}}
+.lzk b.lzq{font-size:17px;line-height:1.25}.wv.wvs{font-size:20px;line-height:1.25;padding:10px 0}
+details.desc summary{cursor:pointer;min-height:28px;display:flex;align-items:center;justify-content:space-between}details.desc summary::-webkit-details-marker{display:none}details.desc summary::after{content:'▾'}details.desc[open] summary::after{content:'▴'}details.desc .lnk{margin-top:8px}

@@ -40,6 +40,19 @@ const SPD = (() => {
   ];
 })();
 
+// Klettern: erreichte Markierung für Note 1 bis 4 je Klasse, alles darunter ist eine 5
+const LV_SEIL = (() => {
+  const u = ['Kette', '4. Rote', '3. Rote', '2. Rote'], o = a => [a, 'Kette', '4. Rote', '3. Rote'];
+  const x2 = o('Kette ohne Beine oder 2× hintereinander mit Beinen'), w = o('Kette ohne Beine oder 1× ganz oben + 3. Rote mit Beinen');
+  return { M: [u, u, u, u, x2, x2, x2, x2], W: [u, u, u, u, w, w, x2, x2] };
+})();
+const LV_STANGE = (() => {
+  const k1 = ['ganz oben', '2. Blaue', '2. Rote', '1. Blaue'], k2 = ['ganz oben', '3. Blaue', '3. Rote', '2. Blaue'], x2 = ['2× ganz oben', 'ganz oben', '2. Blaue', '1. Blaue'], x3 = ['3× ganz oben', '2× ganz oben', 'ganz oben', '2. Rote'];
+  return { M: [k1, k2, x2, x2, x3, x3, x3, x3], W: [k1, k2, k2, k2, x2, x2, x2, x2] };
+})();
+// Kurzform für Knöpfe und Einzelansicht
+const lvShort = l => l.replace(' oder 2× hintereinander mit Beinen', ' / 2×').replace(' oder 1× ganz oben + 3. Rote mit Beinen', ' / 1× + 3. Rote');
+
 // lo = kleiner ist besser, fmt = Eingabeformat
 const DISCS = [
   { id: 'kf_bmi', k: 'kf', n: 'Größe, Gewicht (BMI)', special: 'bmi' },
@@ -65,7 +78,7 @@ const DISCS = [
   { id: 'la_100', k: 'la', n: '100-m-Lauf', u: 's', lo: 1, t: { M: R('15.5 16 16.5 17.5', '15 15.5 16 17', '14.5 15 15.5 16.5', '14 14.5 15 16', '13.5 14 14.5 15.5', '13.5 14 14.5 15.5', '13 13.5 14 15', '13 13.5 14 15') } },
   { id: 'la_110h', k: 'la', n: '110-m-Hürden', u: 's', lo: 1, t: { M: R('23 24.5 26 28.5', '22.5 24 25.5 28', '22 23.5 25 27.5', '21.5 23 24.5 27', '21 22.5 24 26.5', '20 21.5 23 25.5', '19 20.5 22 24.5', '19 20.5 22 24.5') } },
   { id: 'la_weit', k: 'la', n: 'Weitsprung', u: 'cm', t: { M: R('325 300 275 225', '350 325 300 250', '375 350 325 275', '400 375 350 300', '425 400 375 325', '450 425 400 350', '475 450 425 375', '475 450 425 375') } },
-  { id: 'la_hoch', k: 'la', n: 'Hochsprung', u: 'cm', t: { M: R('105 100 95 85', '110 105 100 90', '115 110 105 95', '120 115 110 100', '130 120 115 110', '130 120 115 110', '140 130 120 115', '140 130 120 115') } },
+  { id: 'la_hoch', k: 'la', n: 'Hochsprung', u: 'cm', t: { M: R('105 100 95 85', '110 105 100 90', '120 115 105 95', '125 120 110 100', '130 120 115 105', '140 130 120 110', '150 140 130 115', '150 140 130 115') } },
   { id: 'la_drei', k: 'la', n: 'Dreisprung', u: 'cm', t: { M: R('x', 'x', '850 750 650 500', '875 775 675 525', '900 800 700 550', '925 825 725 575', '950 850 750 600', '950 850 750 600') } },
   { id: 'la_schlag', k: 'la', n: 'Schlagball', u: 'm', info: c => (c === 2 ? 'Für die 2. Klasse wird ein Softball verwendet.' : ''), t: { M: R('27.5 25 22.5 17.5', '30 27.5 25 20', '32.5 30 27.5 22.5', '35 32.5 30 25', '37.5 35 32.5 27.5', '40 37.5 35 30', '42.5 40 37.5 32.5', '42.5 40 37.5 32.5') } },
   { id: 'la_kugel', k: 'la', n: 'Kugelstoßen', u: 'cm', info: c => (c >= 5 ? '5 kg' : '4 kg'), t: { M: R('x', 'x', '600 550 500 400', '700 650 600 500', '700 650 600 500', '700 650 600 500', '800 750 700 600', '800 750 700 600') } },
@@ -78,11 +91,13 @@ const DISCS = [
 
   { id: 'ko_lieg', k: 'ko', n: 'Liegestütz', u: 'Stk', desc: 'Liegestützausführung mit geradem Rücken. Lehrer:in hält den Ball zwischen den aufgesetzten Armen. Die Brust darf nicht nach vorne geschoben werden und die Hände dürfen nicht vom Boden genommen werden.', info: c => (c <= 2 ? 'Softball' : 'Tennisball'), t: { M: R('10 8 6 3', '15 12 9 5', '15 12 9 5', '20 15 12 8', '25 19 15 10', '25 19 15 10', '30 24 20 14', '30 24 20 14') } },
   { id: 'ko_runde', k: 'ko', n: 'Schnellste Runde (230 m)', u: 's', lo: 1, t: { M: R('50 54 58 65', '46 50 54 61', '42 46 50 57', '40 44 48 55', '38 42 46 53', '37 41 45 52', '36 40 44 51', '35 39 43 50') } },
-  { id: 'ko_knie', k: 'ko', n: 'Kniebeugen', u: 'Stk', exact: 1, desc: 'In 60 Sekunden, korrekte Ausführung, Oberschenkel mindestens parallel zum Boden.', t: { M: { 5: '50 40 30 20'.split(' '), 6: '50 40 30 20'.split(' '), 7: '55 45 35 25'.split(' '), 8: '55 45 35 25'.split(' ') } } },
-  { id: 'ko_klimm', k: 'ko', n: 'Klimmzüge', u: 'Stk', exact: 1, t: { M: {} } },
-  { id: 'ko_seil', k: 'ko', n: 'Seilklettern', rate: 1 },
-  { id: 'ko_stange', k: 'ko', n: 'Stangenklettern', rate: 1 },
-  { id: 'ko_plank', k: 'ko', n: 'Plank', u: 'min:s', fmt: 'time', exact: 1, t: { M: { 5: ['3:00', '2:15', '1:30', '0:45'] } } },
+  { id: 'ko_knie', k: 'ko', n: 'Kniebeugen', u: 'Stk', desc: 'In 60 Sekunden, korrekte Ausführung, Oberschenkel mindestens parallel zum Boden.\n\nAusführung: Füße schulterbreit, Fersen bleiben am Boden, Arme vor der Brust verschränkt oder nach vorne gestreckt. Unten mindestens Oberschenkel waagrecht, oben Hüfte und Knie ganz gestreckt.\n\nTiefe objektiv kontrollieren: Das ist der wichtigste Tipp. Stell hinter jede:n einen Kasten oder ein Kastenoberteil in passender Höhe. Eine Wiederholung zählt nur, wenn das Gesäß den Kasten kurz berührt, ohne sich abzusetzen. So gibt es keine Diskussionen über halbe Kniebeugen.', t: { M: R('40 30 20 10', '42 32 22 12', '45 35 25 15', '47 37 27 17', '50 40 30 20', '50 40 30 20', '55 45 35 25', '55 45 35 25') } },
+  // 1.–4. Klasse Beugehang in Sekunden, ab der 5. Klasse Klimmzüge
+  { id: 'ko_beuge', k: 'ko', n: 'Beugehang', u: 's', cls: [1, 2, 3, 4], desc: 'Wertung in Sekunden. Obergriff schulterbreit. Mit Hilfe (Kasten oder Partner) in die Endposition: Kinn über der Stange, Arme ganz gebeugt.\n\nDie Zeit läuft, sobald die Hilfe weg ist. Sie stoppt, wenn das Kinn die Stange berührt, das Kinn unter die Stange sinkt oder der Kopf in den Nacken geht, um oben zu bleiben.\n\nBeine ruhig, kein Schwingen.', t: { M: R('16 12 8 4', '20 15 10 5', '24 18 12 6', '28 21 14 7') } },
+  { id: 'ko_klimm', k: 'ko', n: 'Klimmzüge', u: 'Stk', cls: [5, 6, 7, 8], desc: 'Obergriff schulterbreit, Start im ruhigen Streckhang mit ganz gestreckten Armen, Kinn über die Stange. Kein Schwungholen, kein Strampeln. Nur saubere Wiederholungen zählen.', t: { M: { 5: ['5', '4', '2', '1'], 6: ['7', '5', '2', '1'], 7: ['8', '6', '3', '1'], 8: ['10', '7', '4', '1'] } } },
+  { id: 'ko_seil', k: 'ko', n: 'Seilklettern', rate: 1, lv: LV_SEIL, desc: 'Es zählt die erreichte Markierung. Start im Stand mit gestreckten Armen, ohne Absprung.\n\nTechnik: Klemmen mit den Füßen ist erlaubt. Wer es kann, darf auch nur mit den Armen klettern.\n\nAbstieg nur Hand über Hand, nie abrutschen lassen (Verbrennungen an den Händen). Matte unter dem Tau.' },
+  { id: 'ko_stange', k: 'ko', n: 'Stangenklettern', rate: 1, lv: LV_STANGE, desc: 'Es zählt die erreichte Markierung. Start im Stand, Hände über Kopf an der Stange, kein Absprung.' },
+  { id: 'ko_plank', k: 'ko', n: 'Plank', u: 's', desc: 'Wertung in Sekunden. Ausgangsposition: Ellbogen unter den Schultern, Unterarme parallel, Füße hüftbreit. Kopf, Schultern, Hüfte und Fersen bilden eine Linie.\n\nAbbruch: Die Hüfte sinkt durch oder geht deutlich nach oben, die Knie berühren den Boden, die Ellbogen rutschen weg. Nach einem Hinweis ist beim zweiten Fehler Schluss.', t: { M: R('90 70 45 25', '100 80 50 25', '110 90 55 30', '120 100 60 30', '150 115 75 40', '150 115 75 40', '180 130 85 45', '180 130 85 45') } },
 
   { id: 'koo_tuch', k: 'koo', g: 'jong', gn: 'Jonglieren', sn: 'Tücher', n: 'Jonglieren Tücher', special: 'jong', jt: { 1: [30, 15], 2: [40, 20] } },
   { id: 'koo_ball', k: 'koo', g: 'jong', gn: 'Jonglieren', sn: 'Bälle', n: 'Jonglieren Bälle', special: 'jong', jt: { 3: [30, 15], 4: [30, 15], 5: [30, 20], 6: [30, 20], 7: [30], 8: [30] } },

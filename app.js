@@ -14,6 +14,20 @@ function defaults() {
   return { v: 1, cfg: { geo: { w: { test: 3, mp: 3, chk: 2, mwh: 1, swh: 1, sa: 5, vwh: 3, dik: 3 }, plus: 0.1, split: [70, 30], cuts: [19, 17, 14, 11], max: 21 }, sport: { split: [70, 30] } }, classes: [], thr: {}, custom: [], mig2: 1, ui: { sem: 1, last: null, sy: null } };
 }
 let db = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); const f = defaults(); d.cfg = Object.assign(f.cfg, d.cfg); d.cfg.geo.w = Object.assign({ sa: 5, vwh: 3, dik: 3 }, d.cfg.geo.w); if (!d.mig3) { if (d.cfg.geo.w.vwh === 1) d.cfg.geo.w.vwh = 3; if (d.cfg.geo.w.dik === 2) d.cfg.geo.w.dik = 3; d.mig3 = 1; } d.ui = Object.assign(f.ui, d.ui); d.thr = d.thr || {}; d.custom = d.custom || []; if (!d.mig2) { d.cfg.geo.split = [70, 30]; d.cfg.sport.split = [70, 30]; d.mig2 = 1; } return d; } } catch (e) { } return defaults(); })();
+// v7.67: Plank in Sekunden statt min:s; Klimmzug-Bewertungen der 1.–4. Klasse gehören zum Beugehang
+function mig67() {
+  const sec = v => { const m = /^\s*(\d+):(\d{1,2})\s*$/.exec(v); return m ? String(+m[1] * 60 + +m[2]) : v; };
+  Object.keys(db.thr || {}).filter(k => k.startsWith('ko_plank|')).forEach(k => { db.thr[k] = db.thr[k].map(sec); });
+  db.classes.forEach(c => Object.entries(c.sp || {}).forEach(([sm, sp]) => {
+    Object.values(sp.res || {}).forEach(o => { if (o && Array.isArray(o.ko_plank)) o.ko_plank = o.ko_plank.map(sec); });
+    if (c.jg > 4 || ['M', 'W'].some(x => (db.thr || {})['ko_klimm|' + x + '|' + c.jg])) return;
+    Object.entries(sp.rate || {}).forEach(([sid, o]) => {
+      if (!o || !o.ko_klimm) return; if (!o.ko_beuge) o.ko_beuge = o.ko_klimm; delete o.ko_klimm;
+      const a = sm + '|' + sid + '|ko_klimm', b = sm + '|' + sid + '|ko_beuge'; if (c.dts && c.dts[a]) { c.dts[b] = c.dts[b] || c.dts[a]; delete c.dts[a]; }
+    });
+  }));
+}
+mig67();
 const cmpSt = (x, y) => String(x.n || '').trim().localeCompare(String(y.n || '').trim(), 'de', { sensitivity: 'base' });
 const sortAllSt = () => db.classes.forEach(c => { if (c.st) c.st.sort(cmpSt); });
 sortAllSt();
@@ -50,7 +64,7 @@ const icon = (n, s) => `<svg width="${s || 30}" height="${s || 30}" viewBox="0 0
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
 const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
 const descOf = d => (db.desc && db.desc[d.id]) || d.desc || '';
-const descBox = d => { const t = descOf(d); return t ? `<div class="card desc"><div class="dh"><b>Testbeschreibung</b><button class="lnk" ${A('editDesc', d.id)}>Bearbeiten</button></div><p>${esc(t)}</p></div>` : `<button class="lnk add" ${A('editDesc', d.id)}>+ Testbeschreibung hinzufügen</button>`; };
+const descBox = (d, clip) => { const t = descOf(d); return t && clip && t.length > 160 ? `<details class="card desc"><summary><b>Testbeschreibung</b></summary><p>${esc(t)}</p><button class="lnk" ${A('editDesc', d.id)}>Bearbeiten</button></details>` : t ? `<div class="card desc"><div class="dh"><b>Testbeschreibung</b><button class="lnk" ${A('editDesc', d.id)}>Bearbeiten</button></div><p>${esc(t)}</p></div>` : `<button class="lnk add" ${A('editDesc', d.id)}>+ Testbeschreibung hinzufügen</button>`; };
 const unstamp = (c, sm, sid, key) => { if (c.dts) delete c.dts[sm + '|' + sid + '|' + key]; };
 const dtl = (c, sm, sid, key) => { const d = (c.dts || {})[sm + '|' + sid + '|' + key]; return d ? `<br><small class="dt">eingetragen ${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}</small>` : ''; };
 // Versuche: Werte in res[Schüler][Disziplin], Datum je Versuch an gleicher Stelle in rd (null = unbekannt)
@@ -71,6 +85,11 @@ function attSet(c, sm, sid, did, list) {
 }
 const attAdd = (c, sm, sid, did, raw, day) => attSet(c, sm, sid, did, attOf(c, sm, sid, did).concat([{ r: raw, d: day || todayStr() }]));
 const attGrade = (d, c, s, rb) => { if (rb == null) return null; if (d.special === 'jong') return jongGr(d, c.jg, num(rb)); const f = gradeOf(d, c.jg, s.s, rb); return f ? f.v : null; };
+// Runden zum Meterwert (8-Min-Lauf, Cooper) und Pizza-Wertung (Cooper), beide nur als kleine Zusätze
+const lapTxt = (d, raw) => extraInfo(d, raw).trim().replace(/^\(|\)$/g, '');
+const lapSub = (d, raw) => { const t = lapTxt(d, raw); return t ? `<small class="lap">${esc(t)}</small>` : ''; };
+const isPiz = (d, c, raw) => !!d.pizza && raw != null && num(raw) >= PIZZA[c.jg] * LAP().coop;
+const PIZ = '<i class="pzz" role="img" aria-label="Pizza">🍕</i>';
 const sortCls = a => a.slice().sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true, sensitivity: 'base' }));
 function rangeStatus(c, subj, date, sid) { const r = (c.rng || []).find(x => x.sid === sid && x.subj === subj && date >= x.from && date <= x.to); return r ? r.st : null; }
 function effStatus(c, subj, date, sid) { const d = (c.att || {})[date + '|' + subj]; if (d && d[sid] != null) return d[sid]; return rangeStatus(c, subj, date, sid) || 'ok'; }
@@ -132,11 +151,17 @@ const rawBest = (d, arr) => { let b = null, bv = null; (arr || []).forEach(r => 
 const catOf = id => CATS.find(c => c.id === id);
 const discOf = id => DISCS.find(d => d.id === id);
 // Verfügbarkeit je Klasse ('x' in der Tabelle oder keine Übung für die Klasse) und Bewertungs-Ersatz (++/+/−/−−)
-const isNA = (d, jg) => !!((d.cls && !d.cls.includes(jg)) || (d.jt && !d.jt[jg]) || (d.t && d.t.M && d.t.M[jg] === null));
+const ownThr = (d, jg) => ['M', 'W'].some(x => db.thr[d.id + '|' + x + '|' + jg]);
+const isNA = (d, jg) => !!((d.cls && !d.cls.includes(jg) && !ownThr(d, jg)) || (d.jt && !d.jt[jg]) || (d.t && d.t.M && d.t.M[jg] === null));
 const dsFor = (cat, jg) => DISCS.filter(d => d.k === cat && !isNA(d, jg));
 const rmode = (d, jg, sex) => (d.rate || d.pf) ? 1 : (((!d.special || d.special === 'tur') && !thrOf(d, sex, jg)) ? 1 : 0);
 const rLab = d => (d.pf ? d.pf.l : RATE);
-const rGr = (d, r) => (d.pf ? d.pf.g[r - 1] : rateGrade(r, 4));
+// Klettern: Stufe 1 bis 5 wird als 11 bis 15 gespeichert, 1 bis 4 sind frühere Bewertungen mit ++ bis −−
+const lvOf = (d, jg, sex) => [...(d.lv[sex] || d.lv.M)[jg - 1], 'darunter'];
+const rTx = (d, jg, sex, r) => (!r ? '' : d.lv && r > 10 ? lvOf(d, jg, sex)[r - 11] : rLab(d)[r - 1]) || '';
+const rGr = (d, r) => (d.pf ? d.pf.g[r - 1] : r > 10 ? r - 10 : rateGrade(r, 4));
+// Früher mit ++ bis −− bewertet, inzwischen gibt es Werte: gilt weiter, bis ein Versuch eingetragen ist
+const oldRate = (d, sp, s) => { const r = (sp.rate[s.id] || {})[d.id]; return !d.special && !d.rate && !d.pf && RATE[r - 1] ? r : 0; };
 const jtOf = (d, jg) => { let j = jg; while (j >= 1 && !d.jt[j]) j--; if (j < 1) { j = jg; while (j <= 8 && !d.jt[j]) j++; } return d.jt[j]; };
 const jongGr = (d, jg, b) => { const t = jtOf(d, jg); return b >= t[0] ? 1 : (t[1] != null && b >= t[1] ? 3 : 5); };
 const jongTxt = (d, jg) => { const t = jtOf(d, jg); return `Bestanden ab ${t[0]} Wdh.` + (t[1] != null ? ` · teilweise ab ${t[1]}` : ''); };
@@ -196,11 +221,11 @@ function sportCalc(c, sm, s) {
     dsFor(cat.id, c.jg).forEach(d => {
       if (d.special === 'bmi') { }
       else if (d.special === 'tur' && rmode(d, c.jg, s.s)) { const R = turRes(c, sm, s); if (R) items.push({ d, txt: R.txt, v: R.v }); }
-      else if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) { const r = (sp.rate[s.id] || {})[d.id]; if (r && rLab(d)[r - 1]) items.push({ d, txt: rLab(d)[r - 1], v: rGr(d, r) }); }
+      else if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) { const r = (sp.rate[s.id] || {})[d.id]; const tx = rTx(d, c.jg, s.s, r); if (tx) items.push({ d, txt: d.lv ? lvShort(tx) : tx, v: rGr(d, r) }); }
       else if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); if (p > 0) { const f = gradeOf(d, c.jg, s.s, p); items.push({ d, txt: p + ' P', v: f && f.v, g: f && f.g }); } }
       else if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); if (st) { const ok = swAllOk(sp.sw[s.id]); items.push({ d, txt: st, v: ok ? 1 : null, g: ok ? 1 : null }); } }
       else if (d.special === 'jong') { const a = (sp.res[s.id] || {})[d.id]; const b = bestOf(d, a); if (b != null) items.push({ d, txt: String(b), v: jongGr(d, c.jg, b) }); }
-      else { const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); if (rb != null) { const f = gradeOf(d, c.jg, s.s, rb); items.push({ d, txt: rb + ' ' + (d.u || '') + extraInfo(d, rb) + (d.pizza && num(rb) >= PIZZA[c.jg] * LAP().coop ? ' 🍕' : ''), v: f && f.v, g: f && f.g, pizza: d.pizza && num(rb) >= PIZZA[c.jg] * LAP().coop }); } }
+      else { const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); if (rb != null) { const f = gradeOf(d, c.jg, s.s, rb); items.push({ d, txt: rb + ' ' + (d.u || '') + (isPiz(d, c, rb) ? ' 🍕' : ''), sub: lapTxt(d, rb), v: f && f.v, g: f && f.g, pizza: isPiz(d, c, rb) }); } else { const r = oldRate(d, sp, s); if (r) items.push({ d, txt: RATE[r - 1], v: rGr(d, r) }); } }
     });
     cats[cat.id] = { items, mean: mean(items.map(i => i.v)) };
   });
@@ -612,9 +637,13 @@ function Sport(c) {
         if (tg) { const g = tg === 'B' ? ks[0] : tg; return box(' lz2', open(g), turMix && tg === 'B' ? turD(g).n : '', `<span class="lzb">${RATE.map((l, i) => `<button class="lzr${m[g] === i + 1 ? ' on' : ''}" aria-pressed="${m[g] === i + 1}" ${A('turMark', { s: s.id, g, i: i + 1 })}>${l}</button>`).join('')}</span>${note(R && R.v)}`); }
         return box(' lz2 lzt', open(ks.find(g => m[g]) || ks[0]), '', `<span class="lzb">${ks.map(g => `<button class="lzg${m[g] ? ' lzm' : ' e'}" aria-label="${turD(g).n}" ${open(g)}><i>${turD(g).n}</i>${m[g] ? RATE[m[g] - 1] : ''}</button>`).join('')}</span>${rm ? '' : '<b class="lzs">–</b>'}${note(R && R.v)}`);
       }
+      if (d.lv) {
+        const r = (sp.rate[s.id] || {})[d.id];
+        return box(' lz5', hist, r && r < 10 ? `bisher ${RATE[r - 1]}` : '', `${note(r ? rGr(d, r) : null)}<span class="lzb">${lvOf(d, c.jg, s.s).map((l, i) => `<button class="lzr${r === i + 11 ? ' on' : ''}" aria-pressed="${r === i + 11}" aria-label="Note ${i + 1}: ${esc(l)}" ${A('rate', { s: s.id, d: d.id, i: i + 11 })}><i>${i + 1}</i>${esc(lvShort(l))}</button>`).join('')}</span>`);
+      }
       if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) {
         const r = (sp.rate[s.id] || {})[d.id], L = rLab(d), two = !!d.pf && L.length === 2, gm = !d.rate && !d.pf ? rawBest(d, (sp.res[s.id] || {})[d.id]) : null;
-        return box(' lz2', hist, gm != null ? `gemessen: ${esc(gm)} ${esc(d.u || '')}` : '', `<span class="lzb">${L.map((l, i) => `<button class="lzr${two ? (i ? ' no' : ' ok') : ''}${r === i + 1 ? ' on' : ''}" aria-pressed="${r === i + 1}" ${two ? `aria-label="${esc(l)}" ` : ''}${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${two ? (i ? '✗' : '✓') : l}</button>`).join('')}</span>${note(r && L[r - 1] ? rGr(d, r) : null)}`);
+        return box(' lz2', hist, gm != null ? `gemessen: ${esc(gm)} ${esc(d.u || '')}${esc(extraInfo(d, gm))}` : '', `<span class="lzb">${L.map((l, i) => `<button class="lzr${two ? (i ? ' no' : ' ok') : ''}${r === i + 1 ? ' on' : ''}" aria-pressed="${r === i + 1}" ${two ? `aria-label="${esc(l)}" ` : ''}${A('rate', { s: s.id, d: d.id, i: i + 1 })}>${two ? (i ? '✗' : '✓') : l}</button>`).join('')}</span>${note(r && L[r - 1] ? rGr(d, r) : null)}`);
       }
       if (d.special === 'tur') {
         const o = sp.tur[s.id] || {}, p = turPts(o), f = p ? gradeOf(d, c.jg, s.s, p) : null, ks = turKeys(s, o), open = g => A('turOpen', { s: s.id, g });
@@ -623,16 +652,16 @@ function Sport(c) {
         return box(' lz2 lzt', open(ks.find(has1) || ks[0]), '', `<span class="lzb">${ks.map(g => `<button class="lzg${has1(g) ? '' : ' e'}" aria-label="${turD(g).n}" ${open(g)}><i>${turD(g).n}</i>${has1(g) ? turG(o, g) : '+'}</button>`).join('')}</span><b class="lzs">${p || '–'}</b>${note(f && f.v)}`);
       }
       if (d.special === 'sw') { const o = sp.sw[s.id] || {}, sub = ui.sport.sw || 'fahrt', kk = { fahrt: 'f', all: 'a', helfer: 'h' }[sub], ex = SW[sub].ex; const idxs = ex.map((_, x) => x).filter(x => !(sub === 'all' && x === SW.all.th)); const n = idxs.filter(x => o[kk + x]).length, ok = n === idxs.length, go = A('nav', `c/${c.id}/sw/${s.id}`); return box('', go, '', `<button class="lzv bx sw${ok ? ' ok' : n ? '' : ' e'}" ${go}>${ok ? '✓ bestanden' : n ? `${n} <small>von ${idxs.length}</small>` : 'Übungen'}</button>`); }
-      const a = (sp.res[s.id] || {})[d.id] || [], rb = rawBest(d, a), g = attGrade(d, c, s, rb);
-      const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * LAP().coop;
-      const sb = [a.length ? a.length + (a.length === 1 ? ' Versuch' : ' Versuche') : 'noch kein Versuch', rb != null ? extraInfo(d, rb).trim().replace(/^\(|\)$/g, '') : '', d.special === 'jong' && rb != null ? ['', 'bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(d, c.jg, num(rb))] : '', piz ? '🍕 Pizza' : ''].filter(Boolean).join(' · ');
-      return box(piz ? ' pizza' : '', hist, sb, `<button class="lzv" aria-label="Verlauf" ${hist}>${rb != null ? esc(rb) + (u3 ? ` <small>${esc(u3)}</small>` : '') : '–'}</button><button class="lzp" aria-label="Neuer Versuch für ${esc(s.n)}" ${A('sportEnter', q)}>+</button>${note(g)}`);
+      const a = (sp.res[s.id] || {})[d.id] || [], rb = rawBest(d, a), or = rb == null ? oldRate(d, sp, s) : 0, g = or ? rGr(d, or) : attGrade(d, c, s, rb);
+      const piz = isPiz(d, c, rb);
+      const sb = [a.length ? a.length + (a.length === 1 ? ' Versuch' : ' Versuche') : or ? 'bisher ' + RATE[or - 1] : 'noch kein Versuch', d.special === 'jong' && rb != null ? ['', 'bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(d, c.jg, num(rb))] : ''].filter(Boolean).join(' · ');
+      return box(piz ? ' pizza' : '', hist, sb, `<button class="lzv" aria-label="Verlauf" ${hist}>${rb != null ? esc(rb) + (u3 ? ` <small>${esc(u3)}</small>` : '') + (piz ? PIZ : '') + lapSub(d, rb) : '–'}</button><button class="lzp" aria-label="Neuer Versuch für ${esc(s.n)}" ${A('sportEnter', q)}>+</button>${note(g)}`);
     };
     const all = allSt(c), rm = d.special !== 'sw' && d.special !== 'jong' && all.length && all.every(s => rmode(d, c.jg, s.s));
     const hdOf = L => {
       const w = L.some(x => x.s === 'W'), m = L.some(x => x.s !== 'W'), mix = w && m;
       const n1 = mix ? '<em class="cm">Barren</em><em class="cw">Balken</em>' : w ? 'Balken' : 'Barren';
-      return d.special === 'tur' && !tg ? `<span class="lzb h">${gs.map(g => `<span class="lzg">${g === 'B' ? n1 : TUR[g].n}</span>`).join('')}</span>${rm ? '' : '<span class="lzs">Ges.</span>'}<span class="lzn h">Note</span>`
+      return d.lv ? '<span class="lzn h">Note</span>' : d.special === 'tur' && !tg ? `<span class="lzb h">${gs.map(g => `<span class="lzg">${g === 'B' ? n1 : TUR[g].n}</span>`).join('')}</span>${rm ? '' : '<span class="lzs">Ges.</span>'}<span class="lzn h">Note</span>`
       : d.special === 'tur' && !rm ? `<span class="lzv h">${tg !== 'B' ? TUR[tg].n : mix ? 'Gerät' : w ? 'Balken' : 'Barren'}</span><span class="lzn h">Note ges.</span>`
       : rm ? `<span class="lzb h">${d.pf && d.pf.l.length === 2 ? 'Bestanden' : 'Bewertung'}</span><span class="lzn h">${d.special === 'tur' ? 'Note ges.' : 'Note'}</span>`
       : d.special === 'sw' ? '<span class="lzv sw h">Abzeichen</span>' : `<span class="lzv h">Bester${d.u && !u3 ? `<small>${esc(d.u)}</small>` : ''}</span><span class="lzp h">Neu</span><span class="lzn h">Note</span>`;
@@ -647,9 +676,9 @@ function Sport(c) {
     ${semBar()}
     ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), u.cat, 'sportCat')}
     ${ds.length === 1 && d.special === 'tur' ? '' : grpChips(ds, u.disc, 'sportDisc', PAL[u.cat], true)}
-    ${descBox(d)}
+    ${descBox(d, 1)}
     ${lapBox(d)}${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test starten${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run starten${ui.sh && ui.sh.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'sw_100' ? `<button class="btn" ${A('s1Open')}>🏊 100 m starten${ui.s1 && ui.s1.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
-    ${rows}
+    ${d.lv ? '<p class="muted">Erreichte Markierung antippen. Die kleine Zahl ist die Note.</p>' : ''}${rows}
     ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin:10px 0" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}
     ${d.pizza || d.id === 'sw_100' || d.id === 'la_shuttle' ? '' : mtBlock(c)}
     ${d.pizza ? `<p class="muted">${esc(pizzaTxt(c.jg))}</p>` : ''}
@@ -688,14 +717,15 @@ function SpStud(c, did, sid) {
   const head = topBar(s.n, d.n + ' · ' + c.name + ' · ' + sm + '. Semester', `c/${c.id}/sport`), open = `<main class="lz" style="--c:${pal[0]};--d:${pal[1]}">`;
   const day = x => x ? `<b>${+x.slice(8, 10)}.${+x.slice(5, 7)}.</b><small>${wdOf(x)}</small>` : '<small>ohne Datum</small>';
   const L = attOf(c, sm, sid, did), rb = rawBest(d, L.map(x => x.r)), u = d.u && d.u.length <= 6 ? ' ' + d.u : '';
-  let bi = L.findIndex(x => x.r === rb), g = attGrade(d, c, s, rb), top = '';
+  const or = rb == null && !rmode(d, c.jg, s.s) ? oldRate(d, sp, s) : 0;
+  let bi = L.findIndex(x => x.r === rb), g = or ? rGr(d, or) : attGrade(d, c, s, rb), top = '';
   if (d.special !== 'jong' && rmode(d, c.jg, s.s)) {
-    const r = (sp.rate[sid] || {})[did], lab = r && rLab(d)[r - 1], dt = (c.dts || {})[sm + '|' + sid + '|' + did];
-    top = `<div class="mzs lzk"><div><b>${lab || '–'}</b><span>Bewertung</span></div><div class="n"><b>${fmt(lab ? rGr(d, r) : null)}</b><span>Note</span></div></div>${lab && dt ? `<p class="muted">Eingetragen am ${wdOf(dt)}, ${fmtDate(dt)}</p>` : ''}`;
+    const r = (sp.rate[sid] || {})[did], lab = rTx(d, c.jg, s.s, r), dt = (c.dts || {})[sm + '|' + sid + '|' + did];
+    top = `<div class="mzs lzk"><div><b${d.lv ? ' class="lzq"' : ''}>${lab || '–'}</b><span>${d.lv && !(r < 10) ? 'Erreicht' : 'Bewertung'}</span></div><div class="n"><b>${fmt(lab ? rGr(d, r) : null)}</b><span>Note</span></div></div>${lab && dt ? `<p class="muted">Eingetragen am ${wdOf(dt)}, ${fmtDate(dt)}</p>` : ''}`;
     if (!L.length) return head + open + top + '</main>';
-  } else top = `<div class="mzs lzk"><div><b>${rb != null ? esc(rb) + `<small>${esc(u)}</small>` : '–'}</b><span>Bester</span></div><div><b>${L.length}</b><span>${L.length === 1 ? 'Versuch' : 'Versuche'}</span></div><div class="n"><b>${fmt(g)}</b><span>Note</span></div></div>`;
+  } else top = `<div class="mzs lzk"><div><b>${rb != null ? esc(rb) + `<small>${esc(u)}</small>` + (isPiz(d, c, rb) ? PIZ : '') + lapSub(d, rb) : '–'}</b><span>Bester</span></div><div><b>${L.length}</b><span>${L.length === 1 ? 'Versuch' : 'Versuche'}</span></div><div class="n"><b>${fmt(g)}</b><span>Note</span></div></div>`;
   return `${head}${open}${top}<h3>Alle Versuche</h3>
-    ${L.length ? `<div class="mzt">${L.map((x, i) => [x, i]).reverse().map(([x, i]) => `<button class="lza${i === bi ? ' best' : ''}" ${A('attEdit', Object.assign({ i }, q))}><span class="mzdt">${day(x.d)}</span><span class="t">${i + 1}. Versuch${i === bi ? '<i class="tag">bester</i>' : ''}</span><b>${esc(x.r)}<small>${esc(u)}</small></b><em>›</em></button>`).join('')}</div><p class="muted small">Versuch antippen: Wert oder Datum ändern, oder löschen.</p>` : '<p class="muted">Noch keine Versuche in diesem Semester.</p>'}</main>`;
+    ${L.length ? `<div class="mzt">${L.map((x, i) => [x, i]).reverse().map(([x, i]) => `<button class="lza${i === bi ? ' best' : ''}" ${A('attEdit', Object.assign({ i }, q))}><span class="mzdt">${day(x.d)}</span><span class="t">${i + 1}. Versuch${i === bi ? '<i class="tag">bester</i>' : ''}</span><b>${esc(x.r)}<small>${esc(u)}</small>${isPiz(d, c, x.r) ? PIZ : ''}${lapSub(d, x.r)}</b><em>›</em></button>`).join('')}</div><p class="muted small">Versuch antippen: Wert oder Datum ändern, oder löschen.</p>` : '<p class="muted">Noch keine Versuche in diesem Semester.</p>' + (or ? `<p class="muted">Bisher mit ${RATE[or - 1]} bewertet. Das gilt, bis du einen Versuch einträgst.</p>` : '')}</main>`;
 }
 function Swim(c, sid) {
   const s = stud(c, sid), sm = sem() || 1, sp = S(c, sm); const o = sp.sw[sid] || {};
@@ -838,18 +868,25 @@ function ShowStudent(c, sid) {
   const sa = sportAll(c, sm, s);
   const decide = v => half(v) ? '<div class="warn">bitte entscheiden (genau ,5)</div>' : '';
   const toggle = k => A('showToggle', k);
+  // Mitarbeit aufklappen: Plus und Minus gesamt, darunter jeder Eintrag (nur ansehen)
+  const maBlock = (k, M) => {
+    const ok = 'ma_' + k, sems = (sm ? [sm] : [1, 2]).map(x => [x, pmOf(c, k, x, sid)]), cnt = sems.map(([, e]) => pmCount(e));
+    const sum = i => cnt.reduce((t, n) => t + n[i], 0);
+    const list = e => Object.keys(e).sort().reverse().map(d => `<div class="mze"><span class="mzdt"><b>${+d.slice(8, 10)}.${+d.slice(5, 7)}.</b><small>${wdOf(d)}</small></span><span class="mzpm ${e[d].v === '+' ? 'p' : 'm'}">${e[d].v === '+' ? '+' : '−'}</span><span class="mztx${e[d].n ? '' : ' e'}">${esc(e[d].n || 'ohne Notiz')}</span></div>`).join('') || '<p class="muted small">Noch kein Plus oder Minus.</p>';
+    return `<button class="arow mabig" aria-expanded="${!!o[ok]}" ${toggle(ok)}><span>Mitarbeit ${o[ok] ? '▴' : '▾'}</span><b>${fmt(M)}</b></button>${o[ok] ? `<div class="detail madet"><div class="mzs"><div class="p"><b>${sum(0)}</b><span>Plus</span></div><div class="m"><b>${sum(1)}</b><span>Minus</span></div></div>${sems.map(([x, e]) => (sm ? '' : `<h3>${x}. Semester</h3>`) + list(e)).join('')}</div>` : ''}`;
+  };
   const sportCats = sm ? sa.r.cats : sportCalc(c, 1, s).cats;
   const gBlock = k => { const ga = geoAll(c, sm, s, undefined, k), ok = 'gl' + (k === 'geo' ? '' : '_' + k);
     return `<h2>${SN[k]}</h2>
     <div class="card"><button class="arow" ${toggle(ok)}><span>Leistung ${o[ok] ? '▴' : '▾'}</span><b>${fmt(ga.L)}</b></button>
       ${o[ok] ? `<div class="detail">${ga.r.items.map(i => `<div class="dl"><span>${esc(i.e.title)} <small>${esc(typeOf(i.e.type).n)}</small>${dtl(c, i.e.sem, sid, 'ex_' + i.e.id)}</span><b>${i.e.mode === 'pts' ? esc((i.e.r || {})[sid] ?? '–') + '/' + i.e.max + ' → ' : ''}${fmt(i.g)}</b></div>`).join('')}${ga.r.plus ? `<div class="dl"><span>${ga.r.plus} Plusaufgabe${ga.r.plus > 1 ? 'n' : ''}</span><b>−${(ga.r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')}</b></div>` : ''}</div>` : ''}
-      <div class="dl big"><span>Mitarbeit</span><b>${fmt(ga.M)}</b></div>
+      ${maBlock(k, ga.M)}
       <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(ga.T)}</b></div>${decide(ga.T)}
       <p class="muted small">${getSplit(c, k)[0]} % Leistung · ${getSplit(c, k)[1]} % Mitarbeit</p></div>`; };
   const sBlock = () => `<h2>Sport</h2>
     <div class="card"><button class="arow" ${toggle('sl')}><span>Leistung ${o.sl ? '▴' : '▾'}</span><b>${fmt(sa.L)}</b></button>
-      ${o.sl ? `<div class="detail">${(sm ? [sm] : [1, 2]).map(x => { const cats = sm ? sportCats : sportCalc(c, x, s).cats; const body = CATS.map(k => { const cc = cats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat kc" style="--c:${PAL[k.id][0]}"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl"><span>${esc(i.d.n)}${dtl(c, x, sid, i.d.id)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}</b></div>`).join(''); }).join(''); return (sm ? '' : `<h3>${x}. Semester</h3>`) + (body || '<p class="muted small">Noch keine Werte.</p>'); }).join('')}</div>` : ''}
-      <div class="dl big"><span>Mitarbeit</span><b>${fmt(sa.M)}</b></div>
+      ${o.sl ? `<div class="detail">${(sm ? [sm] : [1, 2]).map(x => { const cats = sm ? sportCats : sportCalc(c, x, s).cats; const body = CATS.map(k => { const cc = cats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat kc" style="--c:${PAL[k.id][0]}"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl${i.pizza ? ' pizza' : ''}"><span>${esc(i.d.n)}${dtl(c, x, sid, i.d.id)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}${i.sub ? `<small class="lap">${esc(i.sub)}</small>` : ''}</b></div>`).join(''); }).join(''); return (sm ? '' : `<h3>${x}. Semester</h3>`) + (body || '<p class="muted small">Noch keine Werte.</p>'); }).join('')}</div>` : ''}
+      ${maBlock('sport', sa.M)}
       <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(sa.T)}</b></div>${decide(sa.T)}
       <p class="muted small">${getSplit(c, 'sport')[0]} % Leistung · ${getSplit(c, 'sport')[1]} % Mitarbeit</p></div>`;
   const sj = ui.show.subj; let keys = ALLS.filter(k => has(c, k)); if (sj && keys.includes(sj)) keys = [sj];
@@ -876,6 +913,7 @@ function Werte(c) {
   else if (d.special === 'sw') body = ['fahrt', 'all', 'helfer'].map(k => `<div class="card"><b>${SW[k].n}</b><ul class="ul">${SW[k].ex.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`).join('');
   else if (d.pf) body = `<div class="card"><p>${d.pf.l.map((l, i) => l + ' = Note ' + d.pf.g[i]).join(' · ')}</p></div>`;
   else if (d.special === 'jong') body = `<div class="card"><p>${jongTxt(d, w.jg)} · 3er-Kaskade</p><p class="muted">Bestanden = Note 1 · teilweise = Note 3 · nicht bestanden = Note 5</p></div>`;
+  else if (d.lv) body = lvOf(d, w.jg, w.sex).map((l, i) => `<div class="wrow${i === 4 ? ' bad' : ''}"><div class="wn${i === 4 ? ' r5' : ''}">${i + 1}</div><div class="wv${l.length > 16 ? ' wvs' : ''}">${esc(l)}</div></div>`).join('');
   else if (rmode(d, w.jg, w.sex) && d.special !== 'tur' || (d.special === 'tur' && rmode(d, w.jg, w.sex))) body = `<div class="card"><p>${d.rate ? '' : 'Für ' + w.sex + ' / ' + w.jg + '. Klasse sind keine Werte hinterlegt. '}Bewertung mit ++ / + / − / −−: ++ = 1,0 · + = 2,0 · − = 4,0 · −− = 5,0</p></div>`;
   else if (d.special === 'sw') body = '';
   else {
@@ -921,5 +959,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.63</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.67</p></main>`;
 }

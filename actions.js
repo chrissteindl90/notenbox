@@ -13,7 +13,7 @@ function attPrev(c, st, d, ob, vals, cur, edit) {
   const show = r => `${esc(r)} ${esc(d.u || '')}${esc(extraInfo(d, r))}`, nt = r => { const g = attGrade(d, c, st, r); return g == null ? '' : fmt(g); };
   const nw = cur && vals.length && num(vals[0]) != null ? vals[0] : null, all = rawBest(d, [ob, nw].filter(x => x != null));
   if (all == null) return '';
-  const piz = d.pizza && num(all) >= PIZZA[c.jg] * LAP().coop ? ' · <b>🍕 Pizza!</b>' : '', n = nt(all), no = n ? '' : ' · (keine Werte für Note hinterlegt)';
+  const piz = d.pizza && num(all) >= PIZZA[c.jg] * LAP().coop ? ' ' + PIZ : '', n = nt(all), no = n ? '' : ' · (keine Werte für Note hinterlegt)';
   if (nw == null) return edit ? `Ohne diesen Versuch: <b>${show(all)}</b>${n ? ` · Note <b>${n}</b>` : no}` : `Bisher bester <b>${show(ob)}</b>${n ? ` · Note <b>${n}</b>` : no}`;
   if (ob == null) return `<b>${show(nw)}</b>${n ? ` · Note <b>${n}</b>` : no}${piz}`;
   const better = num(all) !== num(ob);
@@ -53,7 +53,7 @@ function examForm(c, e) {
 
 const actions = {
   nav: p => nav(p),
-  setSem: ({ v }) => { db.ui.sem = +v; save(); render(); },
+  setSem: ({ v }) => { db.ui.sem = +v; save(); ueKeep(render); },
   attSubj: ({ v }) => { ui.att.subj = v; ui.as.sid = null; render(); },
   attTab: ({ v }) => { ui.att.tab = v; ui.as.sid = null; render(); },
   asSid: sid => { ui.as.sid = sid || null; render(); window.scrollTo(0, 0); },
@@ -199,8 +199,8 @@ const actions = {
       });
   },
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
-  ueSex: ({ v }) => { ui.ue.sex = v; render(); },
-  ueExp: k => { ui.ue.exp = ui.ue.exp === k ? null : k; render(); },
+  ueSex: ({ v }) => { ui.ue.sex = v; ueKeep(render); },
+  ueExp: (k, el) => { ui.ue.exp = ui.ue.exp === k ? null : k; ueKeep(render, el); },
   showToggle: k => { ui.show.open[k] = !ui.show.open[k]; render(); },
   wzSex: v => { ui.wz.sex = v; render(); },
   wzCat: ({ v }) => { ui.wz.cat = v; ui.wz.disc = null; render(); },
@@ -382,7 +382,7 @@ async function doRestore(file) {
 function adoptDb(d) {
   if (!d || !Array.isArray(d.classes)) throw 0;
   if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
-  localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); db.custom = db.custom || []; db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
+  localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); mig67(); db.custom = db.custom || []; db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
 }
 // Sicherung als Text (gzip + base64): zum Teilen per E-Mail/Notizen, falls das Teilen von Dateien nicht klappt
 async function packText() {
@@ -514,14 +514,14 @@ function buildClassSheets(wb, c, pre) {
       grade: [2, 3, 4, 6, 7, 8, 9, 10, 11], widths: [26, 7, 13, 14, 13, 16, 12, 13, 12, 12, 16],
       rows: c.st.map(s => { const r = sportAll(c, sm, s), cats = sm ? r.r.cats : sportCalc(c, 1, s).cats; return [s.n, s.s, ...CATS.map(k => k.id === 'sw' ? (cats.sw.items[0] ? cats.sw.items[0].txt : '') : (cats[k.id].mean == null ? '' : r1(cats[k.id].mean))), r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
     const cols = []; DISCS.filter(d => !isNA(d, c.jg)).forEach(d => {
-      const rc = s => { const r = (sp.rate[s.id] || {})[d.id]; return [r && rLab(d)[r - 1] ? rLab(d)[r - 1] : '', r && rLab(d)[r - 1] ? r1(rGr(d, r)) : '']; };
+      const rc = s => { const r = (sp.rate[s.id] || {})[d.id]; const tx = rTx(d, c.jg, s.s, r); return [tx, tx ? r1(rGr(d, r)) : '']; };
       let labels, cells;
       if (d.special === 'bmi') { labels = ['Größe (cm)', 'Gewicht (kg)', 'BMI', 'BMI-Einstufung']; cells = s => { const o = sp.bmi[s.id] || {}, b = bmiOf(o); return [numOrRaw(o.h), numOrRaw(o.w), b == null ? '' : r1(b), b == null ? '' : bmiCat(b, ageOf(c, s), s.s)[1]]; }; }
       else if (d.special === 'sw') { labels = ['Schwimmabzeichen']; cells = s => [swStatus(sp.sw[s.id]) || '']; }
       else if (d.special === 'tur') { labels = [d.n, 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) { const R = turRes(c, sp1, s); return R ? [R.txt, r1(R.v)] : ['', '']; } const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return [p || '', f ? r1(f.v) : '']; }; }
       else if (d.special === 'jong') { labels = [d.n + ' (Wdh.)', 'Note']; cells = s => { const b = bestOf(d, (sp.res[s.id] || {})[d.id]); return [b ?? '', b == null ? '' : r1(jongGr(d, c.jg, b))]; }; }
       else if (d.rate || d.pf) { labels = [d.n, 'Note']; cells = rc; }
-      else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * LAP().coop; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
+      else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); if (rb == null && oldRate(d, sp, s)) return rc(s); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * LAP().coop; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
       cols.push({ k: d.k, labels, cells, d });
     });
     const groups = [], headers = ['Name', 'M/W'], gradeIdx = []; let pos = 2;
@@ -561,13 +561,16 @@ async function exportWerte() {
   [g, h].forEach(r => r.eachCell({ includeEmpty: true }, c => { c.fill = fill('FF14539A'); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = bd; }));
   const band = ['FFDFF3E3', 'FFD5E0F3', 'FFFDE6CF'];
   CATS.forEach((k, ki) => {
-    const ds = DISCS.filter(d => d.k === k.id && !d.rate && !d.pf && d.special !== 'sw' && d.special !== 'bmi' && d.special !== 'jong'); const extra = DISCS.filter(d => d.k === k.id && (d.rate || d.pf || d.special === 'sw' || d.special === 'jong'));
+    const ds = DISCS.filter(d => d.k === k.id && (!d.rate || d.lv) && !d.pf && d.special !== 'sw' && d.special !== 'bmi' && d.special !== 'jong'); const extra = DISCS.filter(d => d.k === k.id && ((d.rate && !d.lv) || d.pf || d.special === 'sw' || d.special === 'jong'));
     const br = ws.addRow([k.n]); ws.mergeCells(br.number, 1, br.number, 14); br.getCell(1).font = { bold: true, size: 13 }; br.getCell(1).fill = fill(band[ki % 3]); br.height = 22;
-    ds.forEach(d => { for (let jg = 1; jg <= 8; jg++) {
-      const cell = sx => { const t = thrOf(d, sx, jg); if (!t || t.some(x => x === '' || x == null)) return ['', '', '', '', '']; return [...t.map(numOrRaw), (d.lo ? 'über ' : 'unter ') + t[3]]; };
+    ds.forEach(d => { let first = true; for (let jg = 1; jg <= 8; jg++) {
+      if (isNA(d, jg)) continue;
+      const cell = sx => { if (d.lv) return lvOf(d, jg, sx); const t = thrOf(d, sx, jg); if (!t || t.some(x => x === '' || x == null)) return ['', '', '', '', '']; return [...t.map(numOrRaw), (d.lo ? 'über ' : 'unter ') + t[3]]; };
       const m = cell('M'), w = cell('W'); if (m[0] === '' && w[0] === '') continue;
-      const r = ws.addRow([jg === 1 ? d.n : '', jg === 1 ? (d.u || '') : '', jg === 1 ? (d.lo ? 'weniger ist besser' : 'mehr ist besser') : '', jg + '. Klasse', ...m, ...w]);
-      r.eachCell({ includeEmpty: true }, (c, i) => { c.border = bd; c.alignment = { horizontal: i <= 3 ? 'left' : 'center' }; if (i === 1) c.font = { bold: true }; });
+      const r = ws.addRow([first ? d.n : '', first ? (d.u || '') : '', first ? (d.lv ? 'erreichte Markierung' : d.lo ? 'weniger ist besser' : 'mehr ist besser') : '', jg + '. Klasse', ...m, ...w]);
+      r.eachCell({ includeEmpty: true }, (c, i) => { c.border = bd; c.alignment = { horizontal: i <= 3 ? 'left' : 'center', vertical: 'middle', wrapText: !!d.lv && i > 4 }; if (i === 1) c.font = { bold: true }; });
+      if (d.lv && [...m, ...w].some(x => x.length > 16)) r.height = 92;
+      first = false;
     } });
     extra.forEach(d => { const r = ws.addRow([d.n, '', d.special === 'sw' ? 'Abzeichen (Liste in der App)' : d.special === 'jong' ? 'Bestanden (Note 1) / teilweise (Note 3) in Wdh.: ' + Object.keys(d.jt).map(j => j + '.Kl ' + d.jt[j].join('/')).join(', ') : d.pf ? 'Bestanden = 1, Nicht bestanden = 5' : 'Bewertung ++ / + / − / −−']); ws.mergeCells(r.number, 3, r.number, 14); r.getCell(1).font = { bold: true }; });
   });
@@ -1398,3 +1401,26 @@ function plGo(i) { const e = document.getElementById('plg_' + i); if (!e) return
 })();
 // Übersicht: Name antippen öffnet die Seite der Person im selben Fach
 Object.assign(actions, { ueOpen: id => { const c = curClass(); if (c) { ui.show.subj = ui.ue.subj; nav(`c/${c.id}/show/${id}`); } } });
+// Übersicht neu zeichnen, ohne dass die Tabelle zurückspringt. Mit el (angetippte Sportart) bleibt deren Spalte an der angetippten Stelle.
+function ueKeep(draw, el) {
+  const tbls = () => [...document.querySelectorAll('.tbl.ue')], col = (t, key) => [...t.querySelectorAll('.hd [data-a="ueExp"]')].find(x => x.dataset.p === key);
+  const left = (t, x) => x.getBoundingClientRect().left - t.getBoundingClientRect().left, key = el && el.dataset.p, y = window.scrollY;
+  const old = tbls().map(t => { const x = key && (t.contains(el) ? el : col(t, key)); return { s: t.scrollLeft, at: x ? left(t, x) : null }; });
+  draw(); if (!old.length) return;
+  tbls().forEach((t, i) => {
+    const o = old[i]; if (!o) return; t.scrollLeft = o.s;
+    const x = o.at != null && col(t, key); if (!x) return;
+    const fix = t.querySelector('.hd .s2').getBoundingClientRect().right - t.getBoundingClientRect().left; // feste Spalten links
+    t.scrollLeft += left(t, x) - Math.max(o.at, fix);
+  });
+  window.scrollTo(0, y);
+}
+// Übersicht: Klasse und Mittester:innen scrollen seitlich gemeinsam
+(() => {
+  const set = new WeakMap(); // zuletzt vom Partner übernommene Stelle, damit sich die Tabellen nicht gegenseitig zurückziehen
+  document.addEventListener('scroll', e => {
+    const t = e.target; if (!t.classList || !t.matches('.tbl.ue')) return;
+    const x = t.scrollLeft; if (set.has(t) && Math.abs(set.get(t) - x) < 1) return; set.delete(t);
+    document.querySelectorAll('.tbl.ue').forEach(o => { if (o === t || Math.abs(o.scrollLeft - x) < 1) return; o.scrollLeft = x; set.set(o, o.scrollLeft); });
+  }, { capture: true, passive: true });
+})();
