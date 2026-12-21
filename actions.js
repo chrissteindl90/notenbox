@@ -8,6 +8,17 @@ function openFormSheet(html, onOk, onInit) {
   });
   onInit && onInit(ov); return ov;
 }
+// Vorschau im Eingabefenster: bisher bester Versuch und Note mit der neuen Eingabe
+function attPrev(c, st, d, ob, vals, cur, edit) {
+  const show = r => `${esc(r)} ${esc(d.u || '')}${esc(extraInfo(d, r))}`, nt = r => { const g = attGrade(d, c, st, r); return g == null ? '' : fmt(g); };
+  const nw = cur && vals.length && num(vals[0]) != null ? vals[0] : null, all = rawBest(d, [ob, nw].filter(x => x != null));
+  if (all == null) return '';
+  const piz = d.pizza && num(all) >= PIZZA[c.jg] * LAP().coop ? ' · <b>🍕 Pizza!</b>' : '', n = nt(all), no = n ? '' : ' · (keine Werte für Note hinterlegt)';
+  if (nw == null) return edit ? `Ohne diesen Versuch: <b>${show(all)}</b>${n ? ` · Note <b>${n}</b>` : no}` : `Bisher bester <b>${show(ob)}</b>${n ? ` · Note <b>${n}</b>` : no}`;
+  if (ob == null) return `<b>${show(nw)}</b>${n ? ` · Note <b>${n}</b>` : no}${piz}`;
+  const better = num(all) !== num(ob);
+  return `${edit ? 'Sonst bester' : 'Bisher bester'} <b>${show(ob)}</b>${n ? ` · ${edit ? 'Note' : better ? 'neue Note' : 'Note bleibt'} <b>${n}</b>` : no}${piz}`;
+}
 const val = id => (document.getElementById(id) || {}).value;
 
 function examForm(c, e) {
@@ -94,21 +105,45 @@ const actions = {
   exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
   sportSw: ({ v }) => { ui.sport.sw = v; render(); },
-  sportEnter: ({ s, d }) => {
-    const c = curClass(), sm = sem() || 1, sp = S(c, sm), st = stud(c, s), dd = discOf(d);
-    const arr = ((sp.res[s] || {})[d] || []);
+  // „+“ in der Liste: ein neuer Versuch; ohne Eingabe wird nichts gespeichert
+  sportEnter: ({ s, d, day, mode }) => {
+    const c = curClass(), sm = sem() || 1, st = stud(c, s), dd = discOf(d), old = attOf(c, sm, s, d), ob = rawBest(dd, old.map(x => x.r));
     openKeypad({
-      title: st.n, sub: dd.n, unit: dd.u, fmt: dd.fmt, multi: true, vals: arr, modes: dd.modes ? MODES[dd.modes] : null,
-      preview: vals => {
-        if (dd.special === 'jong') { const b = bestOf(dd, vals); return b == null ? '' : `Bester: ${b} · ${['', 'Bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(dd, c.jg, b)]}`; }
-        const rb = rawBest(dd, vals); if (rb == null) return ''; const f = gradeOf(dd, c.jg, st.s, rb);
-        const pz = dd.pizza && num(rb) >= PIZZA[c.jg] * LAP().coop ? ' · <b>🍕 Pizza!</b>' : ''; return `Bester Versuch: <b>${esc(rb)} ${esc(dd.u || '')}${esc(extraInfo(dd, rb))}</b>${pz}${f ? ` · Note ${f.g} · <b>${fmt(f.v)}</b>` : ' · (keine Werte für Note hinterlegt)'}`;
+      title: st.n, sub: `${dd.n} · ${sm}. Semester`, unit: dd.u, fmt: dd.fmt, edit: true, vals: [], modes: dd.modes ? MODES[dd.modes] : null, mode, date: day || todayStr(),
+      att: x => `${old.filter(y => (y.d || '') <= x).length + 1}. Versuch`,
+      preview: (vals, cur) => attPrev(c, st, dd, ob, vals, cur),
+      next: (day2, m2) => {
+        const L = allSt(c), n = L.slice(L.findIndex(x => x.id === s) + 1).find(x => dd.special === 'jong' || !rmode(dd, c.jg, x.s));
+        if (!n) return toast('Das war die letzte Person');
+        actions.sportEnter({ s: n.id, d, day: day2, mode: m2 });
       },
-      onSave: vals => { sp.res[s] = sp.res[s] || {}; if (vals.length) { sp.res[s][d] = vals; stamp(c, sm, s, d); } else { delete sp.res[s][d]; unstamp(c, sm, s, d); } save(); }
+      onSave: (vals, x) => { if (!vals.length || num(vals[0]) == null) return; attAdd(c, sm, s, d, vals[0], x); save(); }
+    });
+  },
+  spHist: ({ s, d }) => { ui.spY = window.scrollY; nav(`c/${curClass().id}/spv/${d}/${s}`); },
+  attEdit: ({ s, d, i }) => {
+    const c = curClass(), sm = sem() || 1, st = stud(c, s), dd = discOf(d), L = attOf(c, sm, s, d), t = L[i]; if (!t) return;
+    const rest = L.filter((_, x) => x !== i);
+    openKeypad({
+      title: st.n, sub: `${dd.n} · ${sm}. Semester`, unit: dd.u, fmt: dd.fmt, edit: true, del: true, vals: [t.r], date: t.d || '', att: () => `${i + 1}. Versuch ändern`,
+      preview: (vals, cur) => attPrev(c, st, dd, rawBest(dd, rest.map(x => x.r)), vals, cur, true),
+      onSave: (vals, x) => {
+        if (!vals.length || num(vals[0]) == null) return undoable('Versuch gelöscht', () => { attSet(c, sm, s, d, rest); save(); });
+        L[i] = { r: vals[0], d: x || null }; attSet(c, sm, s, d, L); save();
+      }
     });
   },
   rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1); sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) { delete sp.rate[s][d]; unstamp(c, sem() || 1, s, d); } else { sp.rate[s][d] = i; stamp(c, sem() || 1, s, d); } save(); render(); },
   turTab: ({ v }) => { ui.tur = v; render(); },
+  turGer: ({ v }) => { ui.turG = v; render(); },
+  turOpen: ({ s, g }) => { ui.tur = g; ui.spY = window.scrollY; nav(`c/${curClass().id}/tur/${s}`); },
+  turMark: ({ s, g, i }) => {
+    const c = curClass(), sm = sem() || 1, sp = S(c, sm), m = sp.turR[s] = sp.turR[s] || {};
+    if (m[g] === i) delete m[g]; else m[g] = i;
+    if (Object.keys(m).length) stamp(c, sm, s, 'ge_pkt'); else { delete sp.turR[s]; if (!(sp.rate[s] || {}).ge_pkt) unstamp(c, sm, s, 'ge_pkt'); }
+    save(); render();
+  },
+  turNext: sid => { const c = curClass(), n = turNext(c, sid); if (n) location.replace(`#/c/${c.id}/tur/${n.id}`); },
   turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'ge_pkt'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); },
   swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
   newExam: id => examForm(cls(id), null),
@@ -135,9 +170,33 @@ const actions = {
   examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) { delete ex.r[s]; unstamp(c, ex.sem, s, 'ex_' + e); } else { ex.r[s] = v; stamp(c, ex.sem, s, 'ex_' + e); } save(); render(); },
   maEnter: ({ s, subj }) => {
     const c = curClass(), sm = sem() || 1, st = stud(c, s); const m = isG(subj) ? G(c, subj).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
-    openKeypad({ title: st.n, sub: `Mitarbeit ${SN[subj]} · ${sm}. Semester`, multi: false, vals: m[sm][s] != null && m[sm][s] !== '' ? [String(m[sm][s]).replace('.', ',')] : [],
-      preview: vals => { const n = vals.length ? num(vals[0]) : null; return n == null ? '' : (n < 1 || n > 5 ? '<span class="warn">Note zwischen 1 und 5</span>' : `Mitarbeit <b>${fmt(n)}</b>`); },
-      onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null) { delete m[sm][s]; unstamp(c, sm, s, 'ma_' + subj); } else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
+    const [p, mi] = pmCount(pmOf(c, subj, sm, s));
+    openKeypad({ title: st.n, sub: `Mitarbeit ${SN[subj]} · ${sm}. Semester`, multi: false, edit: true, vals: m[sm][s] != null && m[sm][s] !== '' ? [String(m[sm][s]).replace('.', ',')] : [],
+      preview: vals => { const n = vals.length ? num(vals[0]) : null; return (n == null ? '' : n < 1 || n > 5 ? '<span class="warn">Note zwischen 1 und 5</span> ' : `Mitarbeit <b>${fmt(n)}</b> · `) + `<span class="muted">bisher ${p} Plus, ${mi} Minus</span>`; },
+      next: () => {
+        const n = c.st[c.st.findIndex(x => x.id === s) + 1]; if (!n) return toast('Das war die letzte Person');
+        if (location.hash === `#/c/${c.id}/ma/${subj}/${s}`) location.replace(`#/c/${c.id}/ma/${subj}/${n.id}`);
+        actions.maEnter({ s: n.id, subj });
+      },
+      onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null || isNaN(n)) { delete m[sm][s]; unstamp(c, sm, s, 'ma_' + subj); } else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
+  },
+  // + oder − für heute: antippen setzt, nochmal antippen nimmt zurück, das andere Zeichen ersetzt
+  maPm: ({ s, subj, v }) => {
+    const c = curClass(), sm = sem() || 1, day = todayStr(), o = pmOf(c, subj, sm, s, true), t = o[day];
+    if (t && t.v === v) { const del = () => { delete o[day]; ui.maNote = null; save(); }; if (t.n) undoable('Eintrag samt Notiz zurückgenommen', del); else del(); }
+    else { o[day] = { v, n: (t && t.n) || '' }; ui.maNote = { cid: c.id, subj, sm, s, day }; save(); }
+    render();
+  },
+  maNoteOk: () => { ui.maNote = null; save(); render(); },
+  maHist: ({ s, subj }) => { ui.maNote = null; save(); ui.maY = window.scrollY; nav(`c/${curClass().id}/ma/${subj}/${s}`); },
+  maEdit: ({ s, subj, d }) => {
+    const c = curClass(), sm = sem() || 1, o = pmOf(c, subj, sm, s, true), t = o[d]; if (!t) return; let v = t.v;
+    openFormSheet(`<div class="sub">${esc(stud(c, s).n)}</div><h2>${fmtDate(d)}</h2><div class="mzl mzed"><button class="mzb p" data-v="+" aria-label="Plus">+</button><button class="mzb m" data-v="-" aria-label="Minus">−</button></div><label>Notiz <input name="n" value="${esc(t.n || '')}" maxlength="200" autocomplete="off"></label><div class="muted small" id="maHint"></div>`,
+      f => { const go = () => { if (v) o[d] = { v, n: f('n').trim() }; else delete o[d]; save(); }; if (v) go(); else undoable('Eintrag zurückgenommen', go); render(); },
+      ov => {
+        const show = () => { ov.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); ov.querySelector('#maHint').textContent = v ? '' : 'Nichts gewählt: Mit OK wird der Eintrag zurückgenommen.'; };
+        ov.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { v = v === b.dataset.v ? null : b.dataset.v; show(); }); show();
+      });
   },
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
   ueSex: ({ v }) => { ui.ue.sex = v; render(); },
@@ -234,7 +293,7 @@ const actions = {
 const curClass = () => cls(location.hash.split('/')[2]);
 
 function openRestore() { const ov = overlay('<h2>Sicherung einspielen</h2><button class="btn" data-a="restoreFile">Aus Datei (Excel)</button><button class="btn sec" data-a="restoreText">Aus Text einfügen</button>', (e, o) => { if (e.target.closest('[data-a]')) setTimeout(() => o.remove(), 0); }); }
-const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'rate', 'turTick', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
+const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'attEdit', 'rate', 'turTick', 'turMark', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'maPm', 'maEdit', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.closest('.ov [data-k]')) return;
   const f = actions[el.dataset.a]; if (!f) return;
@@ -459,7 +518,7 @@ function buildClassSheets(wb, c, pre) {
       let labels, cells;
       if (d.special === 'bmi') { labels = ['Größe (cm)', 'Gewicht (kg)', 'BMI', 'BMI-Einstufung']; cells = s => { const o = sp.bmi[s.id] || {}, b = bmiOf(o); return [numOrRaw(o.h), numOrRaw(o.w), b == null ? '' : r1(b), b == null ? '' : bmiCat(b, ageOf(c, s), s.s)[1]]; }; }
       else if (d.special === 'sw') { labels = ['Schwimmabzeichen']; cells = s => [swStatus(sp.sw[s.id]) || '']; }
-      else if (d.special === 'tur') { labels = [d.n, 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return [p || '', f ? r1(f.v) : '']; }; }
+      else if (d.special === 'tur') { labels = [d.n, 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) { const R = turRes(c, sp1, s); return R ? [R.txt, r1(R.v)] : ['', '']; } const p = turPts(sp.tur[s.id]); const f = p ? gradeOf(d, c.jg, s.s, p) : null; return [p || '', f ? r1(f.v) : '']; }; }
       else if (d.special === 'jong') { labels = [d.n + ' (Wdh.)', 'Note']; cells = s => { const b = bestOf(d, (sp.res[s.id] || {})[d.id]); return [b ?? '', b == null ? '' : r1(jongGr(d, c.jg, b))]; }; }
       else if (d.rate || d.pf) { labels = [d.n, 'Note']; cells = rc; }
       else { labels = [d.n + (d.u ? ' (' + d.u + ')' : ''), 'Note']; cells = s => { if (rmode(d, c.jg, s.s)) return rc(s); const rb = rawBest(d, (sp.res[s.id] || {})[d.id]); const f = rb != null ? gradeOf(d, c.jg, s.s, rb) : null; const piz = d.pizza && rb != null && num(rb) >= PIZZA[c.jg] * LAP().coop; return [piz ? { v: numOrRaw(rb), fill: 'FFFFEB84' } : numOrRaw(rb), f ? r1(f.v) : '']; }; }
@@ -601,7 +660,7 @@ Object.assign(actions, {
   cpFin: () => {
     const cp = ui.cp, c = curClass(); if (!cp) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
     const sp = S(c, cp.sm); let n = 0;
-    cp.order.forEach(id => { const m = cpMeters(cp, id); if (m <= 0) return; sp.res[id] = sp.res[id] || {}; sp.res[id].la_cooper = [...(sp.res[id].la_cooper || []), String(Math.round(m * 10) / 10)]; stamp(c, cp.sm, id, 'la_cooper'); n++; });
+    cp.order.forEach(id => { const m = cpMeters(cp, id); if (m <= 0) return; attAdd(c, cp.sm, id, 'la_cooper', String(Math.round(m * 10) / 10)); n++; });
     ui.cp = null; cpSave(); ui.sport.cat = 'la'; ui.sport.disc = 'la_cooper'; save(); toast(n + ' Ergebnis' + (n === 1 ? '' : 'se') + ' übernommen'); nav(`c/${c.id}/sport`);
   }
 });
@@ -1101,7 +1160,7 @@ Object.assign(actions, {
   shFin: () => {
     const sh = ui.sh, c = curClass(); if (!sh) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
     const sp = S(c, sh.sm); let n = 0;
-    sh.order.forEach(id => { const o = sh.out[id]; if (!o || o.s <= 0) return; sp.res[id] = sp.res[id] || {}; sp.res[id].la_shuttle = [...(sp.res[id].la_shuttle || []), `${o.l}/${o.s}`]; stamp(c, sh.sm, id, 'la_shuttle'); n++; });
+    sh.order.forEach(id => { const o = sh.out[id]; if (!o || o.s <= 0) return; attAdd(c, sh.sm, id, 'la_shuttle', `${o.l}/${o.s}`); n++; });
     ui.sh = null; ui.sport.cat = 'ko'; ui.sport.disc = 'la_shuttle'; save(); toast(n + ' Ergebnis' + (n === 1 ? '' : 'se') + ' übernommen'); nav(`c/${c.id}/sport`);
   }
 });
@@ -1306,7 +1365,7 @@ Object.assign(actions, {
   s1Fin: () => {
     const s1 = ui.s1, c = curClass(); if (!s1) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
     const sp = S(c, s1.sm); let n = 0;
-    s1.order.forEach(id => { const ms = s1.fin[id]; if (ms == null) return; sp.res[id] = sp.res[id] || {}; sp.res[id].sw_100 = [...(sp.res[id].sw_100 || []), s1Fmt(ms)]; stamp(c, s1.sm, id, 'sw_100'); n++; });
+    s1.order.forEach(id => { const ms = s1.fin[id]; if (ms == null) return; attAdd(c, s1.sm, id, 'sw_100', s1Fmt(ms)); n++; });
     ui.s1 = null; s1Save(); ui.sport.cat = 'sw'; ui.sport.disc = 'sw_100'; save(); toast(n + ' Zeit' + (n === 1 ? '' : 'en') + ' übernommen'); nav(`c/${c.id}/sport`);
   }
 });
@@ -1328,3 +1387,14 @@ function plGo(i) { const e = document.getElementById('plg_' + i); if (!e) return
   document.addEventListener('pointermove', e => { if (act) { pick(e); e.preventDefault(); } });
   ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (act) { act = null; hide(); } }));
 })();
+
+/* Mitarbeit: Notiz beim Tippen übernehmen, Eingabetaste schließt das Feld */
+(() => {
+  let tm = null;
+  const put = el => { const q = ui.maNote, c = q && cls(q.cid), t = c && pmOf(c, q.subj, q.sm, q.s)[q.day]; if (t) t.n = el.value.trim(); };
+  document.addEventListener('input', e => { if (e.target.id !== 'maNote') return; put(e.target); clearTimeout(tm); tm = setTimeout(save, 400); });
+  document.addEventListener('keydown', e => { if (e.target.id === 'maNote' && e.key === 'Enter') { e.preventDefault(); actions.maNoteOk(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ui.maNote) save(); });
+})();
+// Übersicht: Name antippen öffnet die Seite der Person im selben Fach
+Object.assign(actions, { ueOpen: id => { const c = curClass(); if (c) { ui.show.subj = ui.ue.subj; nav(`c/${c.id}/show/${id}`); } } });
