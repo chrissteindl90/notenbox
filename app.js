@@ -59,12 +59,12 @@ const isPast = c => syStart(c.year || curSY()) < syStart(curSY());
 const isLocked = c => !!c && isPast(c) && !c.unlocked;
 function syList() { const s = new Set(db.classes.map(c => c.year || curSY())); s.add(curSY()); s.add(selSY()); return [...s].sort().reverse(); }
 function syOpts(cur) { const y0 = syStart(curSY()), s = new Set(); if (cur) s.add(cur); for (let y = y0 - 4; y <= y0 + 1; y++) s.add(y + '/' + String(y + 1).slice(2)); return [...s].sort().reverse(); }
-const IC = { coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10h4a1.5 1.5 0 0 1 0 3h-4"/>', seat: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/>', spk: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/>', cnt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>', check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
+const IC = { kurve: '<path d="M4 4v16h16"/><path d="M7.5 15.5c4.5 0 4.5-8.5 12-9.5"/>', blatt: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', fehlt: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9.8 10.2a2.2 2.2 0 1 1 3.2 2c-.7.4-1 .8-1 1.6M12 17v.01"/>', uhr: '<circle cx="12" cy="14" r="8"/><path d="M12 14V9.5M9.5 2.5h5M19 6.5l1.4 1.4"/>', coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10h4a1.5 1.5 0 0 1 0 3h-4"/>', seat: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/>', spk: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/>', cnt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>', check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
 const icon = (n, s) => `<svg width="${s || 30}" height="${s || 30}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
 const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
 const descOf = d => (db.desc && db.desc[d.id]) || d.desc || '';
-const descBox = (d, clip) => { const t = descOf(d); return t && clip && t.length > 160 ? `<details class="card desc"><summary><b>Testbeschreibung</b></summary><p>${esc(t)}</p><button class="lnk" ${A('editDesc', d.id)}>Bearbeiten</button></details>` : t ? `<div class="card desc"><div class="dh"><b>Testbeschreibung</b><button class="lnk" ${A('editDesc', d.id)}>Bearbeiten</button></div><p>${esc(t)}</p></div>` : `<button class="lnk add" ${A('editDesc', d.id)}>+ Testbeschreibung hinzufügen</button>`; };
+const descBox = d => { const t = descOf(d); return `<details class="card desc" data-d="${esc(d.id)}" ${ui.dOpen === d.id ? 'open' : ''}><summary><span><b>Testbeschreibung</b>${t ? '' : '<small class="muted"> noch keine</small>'}</span></summary>${t ? `<p>${esc(t)}</p>` : ''}<button class="lnk" ${A('editDesc', d.id)}>${t ? 'Bearbeiten' : '+ Testbeschreibung hinzufügen'}</button></details>`; };
 const unstamp = (c, sm, sid, key) => { if (c.dts) delete c.dts[sm + '|' + sid + '|' + key]; };
 const dtl = (c, sm, sid, key) => { const d = (c.dts || {})[sm + '|' + sid + '|' + key]; return d ? `<br><small class="dt">eingetragen ${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}</small>` : ''; };
 // Versuche: Werte in res[Schüler][Disziplin], Datum je Versuch an gleicher Stelle in rd (null = unbekannt)
@@ -91,7 +91,7 @@ const lapSub = (d, raw) => { const t = lapTxt(d, raw); return t ? `<small class=
 const isPiz = (d, c, raw) => !!d.pizza && raw != null && num(raw) >= PIZZA[c.jg] * LAP().coop;
 const PIZ = '<i class="pzz" role="img" aria-label="Pizza">🍕</i>';
 const sortCls = a => a.slice().sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true, sensitivity: 'base' }));
-function rangeStatus(c, subj, date, sid) { const r = (c.rng || []).find(x => x.sid === sid && x.subj === subj && date >= x.from && date <= x.to); return r ? r.st : null; }
+function rangeStatus(c, subj, date, sid) { const r = (c.rng || []).find(x => x.sid === sid && x.subj === subj && !x.ar && date >= x.from && date <= x.to); return r ? r.st : null; }
 function effStatus(c, subj, date, sid) { const d = (c.att || {})[date + '|' + subj]; if (d && d[sid] != null) return d[sid]; return rangeStatus(c, subj, date, sid) || 'ok'; }
 const isoD = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function schoolYearRange(c) {
@@ -280,6 +280,9 @@ function topBar(title, sub, back, hist) {
 }
 const chips = (arr, sel, act, extra) => `<div class="chips">${arr.map(([v, l, pal]) => `<button class="chip ${pal ? 'pc ' : ''}${String(v) === String(sel) ? 'on' : ''}" ${pal ? `style="--c:${pal[0]};--d:${pal[1]}"` : ''} ${A(act, Object.assign({ v }, extra || {}))}>${esc(l)}</button>`).join('')}</div>`;
 const semBar = () => chips([[1, '1. Semester', PAL.sem], [2, '2. Semester', PAL.sem], [0, 'Jahr', PAL.jahr]], sem(), 'setSem');
+const semRow = x => `<div class="semr">${semBar()}${x}</div>`;
+// Kurve = Entwicklung, Blatt = Elternblatt (k = ganze Klasse, sonst Schüler-ID)
+const semIcons = (c, who) => (has(c, 'sport') ? `<button class="xib" aria-label="Entwicklung" ${A('nav', `c/${c.id}/ew/${who}`)}>${icon('kurve', 24)}</button>` : '') + `<button class="xib" aria-label="${who === 'k' ? 'Elternblätter' : 'Elternblatt'}" ${A('nav', `c/${c.id}/eb/${who}`)}>${icon('blatt', 24)}</button>`;
 const sexTxt = c => { const m = c.st.filter(s => s.s === 'M').length, w = c.st.length - m; return `${c.st.length} Schüler · ${m} M · ${w} W`; };
 
 function overlay(html, onClick) {
@@ -365,6 +368,13 @@ function render() {
       else if (r === 'att') h = Att(c);
       else if (r === 'sport') h = Sport(c);
       else if (r === 'tur') h = Tur(c, p[3]);
+      else if (r === 'bef') h = Bef(c);
+      else if (r === 'fehlt') h = Fehlt(c);
+      else if (r === 'stopp') h = Stopp(c, p[3]);
+      else if (r === 't8') h = Timer8(c);
+      else if (r === 'ew') h = Entw(c, p[3], p[4]);
+      else if (r === 'eb') h = Eb(c, p[3]);
+      else if (r === 'ebv') h = EbView(c, p[3]);
       else if (r === 'spv') h = discOf(p[3]) && stud(c, p[4]) ? SpStud(c, p[3], p[4]) : Sport(c);
       else if (r === 'cooper') h = Cooper(c);
       else if (r === 'shuttle') h = Shuttle(c);
@@ -610,7 +620,7 @@ function AttDetail(c, sid) {
     <h3>Alle gespeicherten Stunden</h3>
     <div class="card">${ac.days.slice().reverse().map(d => { const st = effStatus(c, subj, d, sid); const viaR = ((c.att[d + '|' + subj] || {})[sid] == null) && st !== 'ok'; return `<div class="dl st-${st}"><span>${fmtDate(d)}</span><b>${lab(st)}${viaR ? ' <small>(Zeitraum)</small>' : ''}</b></div>`; }).join('') || '<p class="muted">Noch keine Stunde gespeichert.</p>'}</div>
     <h3>Eingetragene Zeiträume</h3>
-    <div class="card">${rg.map(r => `<div class="dl"><span>${lab(r.st)}: ${fmtDate(r.from)} bis ${fmtDate(r.to)}</span><button class="del" ${A('delRange', r.id)}>✕</button></div>`).join('') || '<p class="muted">Keine.</p>'}</div>
+    <div class="card">${rg.map(r => `<div class="dl"><span>${subj === 'sport' ? `<button class="lnk" ${A('befEdit', r.id)}>${befW(r.st)}</button>` : lab(r.st)}: ${fmtDate(r.from)} bis ${fmtDate(r.to)}${r.ar ? `<br><small class="muted">nur ${esc(befArTxt(r))}</small>` : ''}${r.n ? `<br><small class="muted">${esc(r.n)}</small>` : ''}</span><button class="del" ${A('delRange', r.id)}>✕</button></div>`).join('') || '<p class="muted">Keine.</p>'}</div>
     <button class="btn sec" ${A('openRange', sid)}>+ Zeitraum eintragen (befreit / krank)</button>`;
 }
 
@@ -629,8 +639,8 @@ function Sport(c) {
     const note = v => `<span class="lzn${v == null ? ' e' : ''}">${fmt(v)}</span>`;
     const rowFn = s => {
       const ast = effStatus(c, 'sport', todayStr(), s.id), q = { s: s.id, d: d.id };
-      const tag = mtTag(s) + (ast && ast !== 'ok' ? `<i class="tag">${STATUS.sport.find(x => x[0] === ast)[1]}</i>` : '');
-      const box = (k, act, sb, inner) => `<div class="mzr${s.s === 'W' ? ' w' : s.s === 'M' ? ' m' : ''}${k}"><div class="mzl"><button class="mzname" ${act}>${esc(s.n)} ${tag}${sb ? `<small>${sb}</small>` : ''}</button>${inner}</div></div>`;
+      const bf = befOn(c, s.id, d, todayStr()), tag = mtTag(s) + (ast && ast !== 'ok' && !(bf && (ast === 'bef' || ast === 'vk')) ? `<i class="tag">${STATUS.sport.find(x => x[0] === ast)[1]}</i>` : '');
+      const box = (k, act, sb, inner) => { if (bf) { k += ' dim'; sb = `<em class="bf">${befTxt(bf)}</em>` + (sb && sb !== 'noch kein Versuch' ? '<br>' + sb : ''); } return `<div class="mzr${s.s === 'W' ? ' w' : s.s === 'M' ? ' m' : ''}${k}"><div class="mzl"><button class="mzname" ${act}>${esc(s.n)} ${tag}${sb ? `<small>${sb}</small>` : ''}</button>${inner}</div></div>`; };
       const hist = A('spHist', q);
       if (d.special === 'tur' && rmode(d, c.jg, s.s)) {
         const ks = turKeys(s), m = sp.turR[s.id] || {}, R = turRes(c, sm, s), open = g => A('turOpen', { s: s.id, g });
@@ -654,8 +664,9 @@ function Sport(c) {
       if (d.special === 'sw') { const o = sp.sw[s.id] || {}, sub = ui.sport.sw || 'fahrt', kk = { fahrt: 'f', all: 'a', helfer: 'h' }[sub], ex = SW[sub].ex; const idxs = ex.map((_, x) => x).filter(x => !(sub === 'all' && x === SW.all.th)); const n = idxs.filter(x => o[kk + x]).length, ok = n === idxs.length, go = A('nav', `c/${c.id}/sw/${s.id}`); return box('', go, '', `<button class="lzv bx sw${ok ? ' ok' : n ? '' : ' e'}" ${go}>${ok ? '✓ bestanden' : n ? `${n} <small>von ${idxs.length}</small>` : 'Übungen'}</button>`); }
       const a = (sp.res[s.id] || {})[d.id] || [], rb = rawBest(d, a), or = rb == null ? oldRate(d, sp, s) : 0, g = or ? rGr(d, or) : attGrade(d, c, s, rb);
       const piz = isPiz(d, c, rb);
-      const sb = [a.length ? a.length + (a.length === 1 ? ' Versuch' : ' Versuche') : or ? 'bisher ' + RATE[or - 1] : 'noch kein Versuch', d.special === 'jong' && rb != null ? ['', 'bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(d, c.jg, num(rb))] : ''].filter(Boolean).join(' · ');
-      return box(piz ? ' pizza' : '', hist, sb, `<button class="lzv" aria-label="Verlauf" ${hist}>${rb != null ? esc(rb) + (u3 ? ` <small>${esc(u3)}</small>` : '') + (piz ? PIZ : '') + lapSub(d, rb) : '–'}</button><button class="lzp" aria-label="Neuer Versuch für ${esc(s.n)}" ${A('sportEnter', q)}>+</button>${note(g)}`);
+      const tz = bf && bf.r ? attOf(c, sm, s.id, d.id).filter(x => x.d && x.d >= bf.r.from && x.d <= bf.r.to).length : 0;
+      const sb = [a.length ? a.length + (a.length === 1 ? ' Versuch' : ' Versuche') + (tz ? (tz === a.length ? '' : `, ${tz}`) + ` trotz ${bf.st === 'vk' ? 'Krankheit' : 'Befreiung'}` : '') : or ? 'bisher ' + RATE[or - 1] : 'noch kein Versuch', d.special === 'jong' && rb != null ? ['', 'bestanden', '', 'teilweise', '', 'nicht bestanden'][jongGr(d, c.jg, num(rb))] : ''].filter(Boolean).join(' · ');
+      return box(piz ? ' pizza' : '', hist, sb, bf && rb == null && !or ? `<button class="bfb" ${hist}>${befW(bf.st)}</button><button class="lzp" aria-label="Neuer Versuch für ${esc(s.n)}" ${A('sportEnter', q)}>+</button>${note(g)}` : `<button class="lzv" aria-label="Verlauf" ${hist}>${rb != null ? esc(rb) + (u3 ? ` <small>${esc(u3)}</small>` : '') + (piz ? PIZ : '') + lapSub(d, rb) : '–'}</button><button class="lzp" aria-label="Neuer Versuch für ${esc(s.n)}" ${A('sportEnter', q)}>+</button>${note(g)}`);
     };
     const all = allSt(c), rm = d.special !== 'sw' && d.special !== 'jong' && all.length && all.every(s => rmode(d, c.jg, s.s));
     const hdOf = L => {
@@ -673,11 +684,11 @@ function Sport(c) {
   }
   const missW = !d.rate && !d.pf && !d.special && c.st.some(s => rmode(d, c.jg, s.s)) ? `<p class="warn">Für ${c.st.some(s => s.s === 'W' && rmode(d, c.jg, 'W')) && c.st.some(s => s.s === 'M' && rmode(d, c.jg, 'M')) ? 'M und W' : c.st.some(s => s.s === 'W' && rmode(d, c.jg, 'W')) ? 'W' : 'M'} sind hier keine Werte hinterlegt: Bewertung mit ++ / + / − / −− (zählt als 1, 2, 4, 5). Unter „Sport-Werte“ können Werte ergänzt werden.</p>` : '';
   return `${topBar('Sport', c.name + ' · ' + (sem() ? sem() + '. Semester' : '1. Semester'), 'c/' + c.id)}<main>
-    ${semBar()}
+    ${semRow(fnBadge(c))}
     ${chips(CATS.map(x => [x.id, x.n, PAL[x.id]]), u.cat, 'sportCat')}
     ${ds.length === 1 && d.special === 'tur' ? '' : grpChips(ds, u.disc, 'sportDisc', PAL[u.cat], true)}
-    ${descBox(d, 1)}
-    ${lapBox(d)}${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test starten${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run starten${ui.sh && ui.sh.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'sw_100' ? `<button class="btn" ${A('s1Open')}>🏊 100 m starten${ui.s1 && ui.s1.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
+    ${descBox(d)}
+    ${lapBox(d)}${swBtn(c, d)}${d.pizza ? `<button class="btn" ${A('cpOpen')}>⏱ Cooper-Test starten${ui.cp && ui.cp.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'la_shuttle' ? `<button class="btn" ${A('shOpen')}>🔊 Shuttle Run starten${ui.sh && ui.sh.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${d.id === 'sw_100' ? `<button class="btn" ${A('s1Open')}>🏊 100 m starten${ui.s1 && ui.s1.cid === c.id ? ' (läuft / offen)' : ''}</button>` : ''}${info ? `<p class="muted">${esc(info)}</p>` : ''}${missW}
     ${d.lv ? '<p class="muted">Erreichte Markierung antippen. Die kleine Zahl ist die Note.</p>' : ''}${rows}
     ${ui.sport.cat === 'kf' ? `<button class="btn sec" style="width:100%;margin:10px 0" ${A('nav', `c/${c.id}/kfh`)}>Abtipphilfe</button>` : ''}
     ${d.pizza || d.id === 'sw_100' || d.id === 'la_shuttle' ? '' : mtBlock(c)}
@@ -812,7 +823,7 @@ function MaStud(c, subj, sid) {
   const days = Object.keys(o).sort().reverse(), wd = d => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(d + 'T12:00').getDay()];
   return `${topBar(s.n, 'Mitarbeit ' + SN[subj] + ' · ' + c.name + ' · ' + sm + '. Semester', `c/${c.id}/ma/${subj}`)}<main>
     <div class="mzs"><div class="p"><b>${p}</b><span>Plus</span></div><div class="m"><b>${m}</b><span>Minus</span></div><button class="n" ${A('maEnter', q)}><b>${fmt(g)}</b><span>Note</span></button></div>
-    <h3>Alle Einträge</h3>
+    <div class="mzhd"><h3>Alle Einträge</h3><button class="mzadd" ${A('maAdd', q)}>+ Nachtragen</button></div>
     ${days.length ? `<div class="card">${days.map(d => `<button class="mze" ${A('maEdit', Object.assign({ d }, q))}><span class="mzdt"><b>${+d.slice(8, 10)}.${+d.slice(5, 7)}.</b><small>${wd(d)}</small></span><span class="mzpm ${o[d].v === '+' ? 'p' : 'm'}">${o[d].v === '+' ? '+' : '−'}</span><span class="mztx${o[d].n ? '' : ' e'}">${esc(o[d].n || 'ohne Notiz')}</span></button>`).join('')}</div>` : '<p class="muted">Noch keine Einträge in diesem Semester.</p>'}</main>`;
 }
 
@@ -851,7 +862,7 @@ function Uebersicht(c) {
     if (sts.length) body += avRow(sts.map(s => geoAll(c, sm, s, undefined, u.subj)), `<div class="c"></div>` + ex.map(e => `<div class="c x">${fmt(mean(sts.map(s => examGrade(e, s.id))))}</div>`).join(''));
   }
   return `${topBar('Übersicht', c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), 'c/' + c.id)}<main>
-    ${semBar()}${subjs(c).length > 1 ? chips(ALLS.filter(k => has(c, k)).map(k => [k, SN[k]]), u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
+    ${semRow(semIcons(c, 'k'))}${subjs(c).length > 1 ? chips(ALLS.filter(k => has(c, k)).map(k => [k, SN[k]]), u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
     <div class="tbl ue"><div class="uein"><div class="r hd">${head}</div>${body}${mtBody ? `<div class="uesep"><h3>Mittester:innen</h3></div><div class="r hd">${head}</div>${mtBody}` : ''}</div></div>
     <p class="muted small">Gesamt = Gesamtvorschlag (mit Mitarbeit); ohne Mitarbeitsnote steht die Leistung. Name antippen öffnet die Person${u.subj === 'sport' ? ', Kategorie antippen zeigt die einzelnen Disziplinen' : ''}. Durchschnitt = Schnitt der angezeigten Personen, leere Felder zählen nicht. Strich = noch nichts eingetragen.</p>
 </main>`;
@@ -890,7 +901,7 @@ function ShowStudent(c, sid) {
       <p class="muted small">${getSplit(c, 'sport')[0]} % Leistung · ${getSplit(c, 'sport')[1]} % Mitarbeit</p></div>`;
   const sj = ui.show.subj; let keys = ALLS.filter(k => has(c, k)); if (sj && keys.includes(sj)) keys = [sj];
   return `${topBar(s.n, c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), `c/${c.id}/show`, true)}<main>
-    ${semBar()}
+    ${semRow(semIcons(c, sid))}
     <h2>Notiz</h2><div class="card"><textarea id="snote" data-sid="${esc(sid)}" rows="3" placeholder="z. B. Elterngespräch, Besonderheiten …" style="width:100%">${esc(s.note || '')}</textarea></div>
     ${keys.map(k => (k === 'sport' ? sBlock() : gBlock(k))).join('')}
     <p class="muted small">Gewichtung der Disziplinen und Kategorien: gleich gewichtet. Rundung bei ,5 entscheidest du.</p></main>`;
@@ -958,5 +969,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.68</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.71</p></main>`;
 }

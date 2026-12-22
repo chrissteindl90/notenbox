@@ -106,17 +106,20 @@ const actions = {
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
   sportSw: ({ v }) => { ui.sport.sw = v; render(); },
   // „+“ in der Liste: ein neuer Versuch; ohne Eingabe wird nichts gespeichert
-  sportEnter: ({ s, d, day, mode }) => {
+  sportEnter: p => { const c = curClass(); befAsk(c, p.s, p.d, p.day, () => actions.sportKey(p), p.nx ? () => actions.sportNext(p) : null); },
+  // nächste Person; miss: nur Personen, denen der Wert noch fehlt
+  sportNext: ({ s, d, day, mode, miss }) => {
+    const c = curClass(), dd = discOf(d), L = miss ? c.st : allSt(c), n = L.slice(L.findIndex(x => x.id === s) + 1).find(x => (dd.special === 'jong' || !rmode(dd, c.jg, x.s)) && !(miss && fnHas(c, sem() || 1, x, dd)));
+    if (!n) return toast('Das war die letzte Person');
+    actions.sportEnter({ s: n.id, d, day, mode, miss, nx: 1 });
+  },
+  sportKey: ({ s, d, day, mode, miss }) => {
     const c = curClass(), sm = sem() || 1, st = stud(c, s), dd = discOf(d), old = attOf(c, sm, s, d), ob = rawBest(dd, old.map(x => x.r));
     openKeypad({
       title: st.n, sub: `${dd.n} · ${sm}. Semester`, unit: dd.u, fmt: dd.fmt, edit: true, vals: [], modes: dd.modes ? MODES[dd.modes] : null, mode, date: day || todayStr(),
       att: x => `${old.filter(y => (y.d || '') <= x).length + 1}. Versuch`,
       preview: (vals, cur) => attPrev(c, st, dd, ob, vals, cur),
-      next: (day2, m2) => {
-        const L = allSt(c), n = L.slice(L.findIndex(x => x.id === s) + 1).find(x => dd.special === 'jong' || !rmode(dd, c.jg, x.s));
-        if (!n) return toast('Das war die letzte Person');
-        actions.sportEnter({ s: n.id, d, day: day2, mode: m2 });
-      },
+      next: (day2, m2) => actions.sportNext({ s, d, day: day2, mode: m2, miss }),
       onSave: (vals, x) => { if (!vals.length || num(vals[0]) == null) return; attAdd(c, sm, s, d, vals[0], x); save(); }
     });
   },
@@ -133,19 +136,20 @@ const actions = {
       }
     });
   },
-  rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1); sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) { delete sp.rate[s][d]; unstamp(c, sem() || 1, s, d); } else { sp.rate[s][d] = i; stamp(c, sem() || 1, s, d); } save(); render(); },
+  rate: ({ s, d, i }) => { const c = curClass(), sp = S(c, sem() || 1), go = () => { sp.rate[s] = sp.rate[s] || {}; if (sp.rate[s][d] === i) { delete sp.rate[s][d]; unstamp(c, sem() || 1, s, d); } else { sp.rate[s][d] = i; stamp(c, sem() || 1, s, d); } save(); render(); }; if ((sp.rate[s] || {})[d] === i) go(); else befAsk(c, s, d, null, go); },
   turTab: ({ v }) => { ui.tur = v; render(); },
   turGer: ({ v }) => { ui.turG = v; render(); },
   turOpen: ({ s, g }) => { ui.tur = g; ui.spY = window.scrollY; nav(`c/${curClass().id}/tur/${s}`); },
-  turMark: ({ s, g, i }) => {
+  turMark: p => { const c = curClass(); if ((S(c, sem() || 1).turR[p.s] || {})[p.g] === p.i) actions.turMark2(p); else befAsk(c, p.s, 'ge_pkt', null, () => actions.turMark2(p)); },
+  turMark2: ({ s, g, i }) => {
     const c = curClass(), sm = sem() || 1, sp = S(c, sm), m = sp.turR[s] = sp.turR[s] || {};
     if (m[g] === i) delete m[g]; else m[g] = i;
     if (Object.keys(m).length) stamp(c, sm, s, 'ge_pkt'); else { delete sp.turR[s]; if (!(sp.rate[s] || {}).ge_pkt) unstamp(c, sm, s, 'ge_pkt'); }
     save(); render();
   },
   turNext: sid => { const c = curClass(), n = turNext(c, sid); if (n) location.replace(`#/c/${c.id}/tur/${n.id}`); },
-  turTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'ge_pkt'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); },
-  swTick: ({ s, k }) => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); },
+  turTick: ({ s, k }) => befAsk(curClass(), s, 'ge_pkt', null, () => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'ge_pkt'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); }),
+  swTick: ({ s, k }) => befAsk(curClass(), s, 'sw_check', null, () => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); }),
   newExam: id => examForm(cls(id), null),
   exShow: id => { ui.exShow = id; render(); },
   gewSave: () => {
@@ -196,6 +200,24 @@ const actions = {
       ov => {
         const show = () => { ov.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); ov.querySelector('#maHint').textContent = v ? '' : 'Nichts gewählt: Mit OK wird der Eintrag zurückgenommen.'; };
         ov.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { v = v === b.dataset.v ? null : b.dataset.v; show(); }); show();
+      });
+  },
+  // Eintrag für einen früheren Tag nachtragen; gibt es an dem Tag schon einen, wird dieser geändert
+  maAdd: ({ s, subj }) => {
+    const c = curClass(), sm = sem() || 1, day = todayStr(), [lo, hi] = periodOf(c, 'sem' + sm), max = hi < day ? hi : day;
+    if (lo > day) return toast('Dieses Semester hat noch nicht begonnen.');
+    let v = null;
+    openFormSheet(`<div class="sub">${esc(stud(c, s).n)} · Mitarbeit ${SN[subj]} · ${sm}. Semester</div><h2>Eintrag nachtragen</h2><label>Datum <input type="date" name="d" value="${max}" min="${lo}" max="${max}"></label><div class="mzl mzed"><button class="mzb p" data-v="+" aria-label="Plus">+</button><button class="mzb m" data-v="-" aria-label="Minus">−</button></div><label>Notiz <input name="n" maxlength="200" placeholder="Kurze Notiz" autocomplete="off"></label><div class="muted small" id="maHint"></div>`,
+      f => {
+        const d = f('d'); if (!d || d < lo || d > max) { toast(`Bitte ein Datum von ${fmtDate(lo)} bis ${fmtDate(max)} wählen`); return false; }
+        if (!v) { toast('Bitte + oder − wählen'); return false; }
+        pmOf(c, subj, sm, s, true)[d] = { v, n: f('n').trim() }; save(); render();
+      },
+      ov => {
+        const $ = q => ov.querySelector(q), show = () => ov.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+        $('[data-k=ok]').textContent = 'Speichern'; let had = false;
+        const load = () => { const t = pmOf(c, subj, sm, s)[$('[name=d]').value]; if (t) { v = t.v; $('[name=n]').value = t.n || ''; } else if (had) { v = null; $('[name=n]').value = ''; } had = !!t; $('#maHint').textContent = t ? 'An diesem Tag gibt es schon einen Eintrag. Er wird geändert.' : ''; show(); };
+        $('[name=d]').onchange = load; ov.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { v = v === b.dataset.v ? null : b.dataset.v; show(); }); load();
       });
   },
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
@@ -293,7 +315,7 @@ const actions = {
 const curClass = () => cls(location.hash.split('/')[2]);
 
 function openRestore() { const ov = overlay('<h2>Sicherung einspielen</h2><button class="btn" data-a="restoreFile">Aus Datei (Excel)</button><button class="btn sec" data-a="restoreText">Aus Text einfügen</button>', (e, o) => { if (e.target.closest('[data-a]')) setTimeout(() => o.remove(), 0); }); }
-const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'attEdit', 'rate', 'turTick', 'turMark', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'maPm', 'maEdit', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
+const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'attEdit', 'rate', 'turTick', 'turMark', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'maPm', 'maEdit', 'maAdd', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.closest('.ov [data-k]')) return;
   const f = actions[el.dataset.a]; if (!f) return;
@@ -580,7 +602,7 @@ async function exportWerte() {
 
 /* ---------- Start ---------- */
 db.custom.forEach(d => { if (!DISCS.find(x => x.id === d.id)) DISCS.push(d); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 setTimeout(render, 0);
 
@@ -622,7 +644,7 @@ function Cooper(c) {
       <button class="btn" ${A('cpStart')} ${cp.sel.length ? '' : 'disabled'}>Cooper-Test starten (${cp.sel.length} ${cp.sel.length === 1 ? 'Läufer:in' : 'Läufer:innen'})</button>
       <p class="muted">Wer läuft mit?</p>
       <div class="row"><button class="btn sec" ${A('cpAll', 1)}>Alle</button><button class="btn sec" ${A('cpAll', 0)}>Keiner</button><button class="btn sec" ${A('cpAll', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
-      <div class="card">${allSt(c).map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+      <div class="card">${allSt(c).map(s => `<button class="arow ${cp.sel.includes(s.id) ? 'on' : ''}" ${A('cpSel', s.id)}><span>${esc(s.n)}${befTag(c, s.id, discOf('la_cooper'))}</span><b>${cp.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
       <button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button></main>`;
   }
   setTimeout(cpEnsure, 0);
@@ -1114,7 +1136,7 @@ function Shuttle(c) {
     <button class="btn sec" ${A('nav', `c/${c.id}/shinfo`)}>Erklärung, Level-Tabelle, VO2max</button>
     <p class="muted">Wer läuft mit?</p>
     <div class="row"><button class="btn sec" ${A('shAll', 1)}>Alle</button><button class="btn sec" ${A('shAll', 0)}>Keiner</button><button class="btn sec" ${A('shAll', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
-    <div class="card">${allSt(c).map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+    <div class="card">${allSt(c).map(s => `<button class="arow ${sh.sel.includes(s.id) ? 'on' : ''}" ${A('shSel', s.id)}><span>${esc(s.n)}${befTag(c, s.id, discOf('la_shuttle'))}</span><b>${sh.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
     <button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button></main>`; }
   setTimeout(() => { if (ui.sh && ui.sh.phase === 'run' && !shTimer) { shTimer = setInterval(shTick, 100); } }, 0);
   const names = id => esc(stud(c, id).n), fm = o => `${o.l}/${o.s}`;
@@ -1316,7 +1338,7 @@ function Swim100(c) {
     <button class="btn" ${A('s1Next')} ${d.sel.length ? '' : 'disabled'}>Weiter: Bahnen zuweisen (${d.sel.length})</button>
     <p class="muted">Wer schwimmt mit?</p>
     <div class="row"><button class="btn sec" ${A('s1All', 1)}>Alle</button><button class="btn sec" ${A('s1All', 0)}>Keiner</button><button class="btn sec" ${A('s1All', 2)} ${mt ? '' : 'disabled'}>Mittester</button></div>
-    <div class="card">${allSt(c).map(s => `<button class="arow ${d.sel.includes(s.id) ? 'on' : ''}" ${A('s1Sel', s.id)}><span>${esc(s.n)}</span><b>${d.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
+    <div class="card">${allSt(c).map(s => `<button class="arow ${d.sel.includes(s.id) ? 'on' : ''}" ${A('s1Sel', s.id)}><span>${esc(s.n)}${befTag(c, s.id, discOf('sw_100'))}</span><b>${d.sel.includes(s.id) ? '✓' : ''}</b></button>`).join('')}</div>
     <button class="btn sec" ${A('mtAdd')}>+ Mittester:in</button></main>`;
   }
   const nm = id => esc(stud(c, id).n), lb = id => `Bahn ${s1.lane[id]}`;
@@ -1415,3 +1437,413 @@ function ueKeep(draw, el) {
   });
   window.scrollTo(0, y);
 }
+
+/* ---------- Befreiungen (c.rng): st 'bef' = befreit, 'vk' = krank, ar = nur bestimmte Bereiche, n = Notiz ---------- */
+const BEF_AR = [['l', 'Laufen'], ['s', 'Springen'], ['t', 'Gerätturnen'], ['w', 'Schwimmen'], ['k', 'Kraft Oberkörper'], ['p', 'Sportspiele']];
+const BEF_D = {
+  l: ['kf_lauf', 'kf_20', 'kf_bum', 'la_cooper', 'la_shuttle', 'la_60', 'la_100', 'la_110h', 'ko_runde'],
+  s: ['kf_sw', 'la_110h', 'la_weit', 'la_hoch', 'la_drei', 'ko_knie', 'koo_seil'],
+  k: ['kf_kz', 'la_schlag', 'la_kugel', 'la_speer', 'ko_lieg', 'ko_beuge', 'ko_klimm', 'ko_seil', 'ko_stange', 'ko_plank']
+};
+const befW = st => (st === 'vk' ? 'krank' : 'befreit');
+const dm = x => +x.slice(8, 10) + '.' + +x.slice(5, 7) + '.';
+const befArTxt = r => (r.ar ? BEF_AR.filter(([k]) => r.ar.includes(k)).map(x => x[1]).join(', ') : '');
+const befCovers = (r, d) => !r.ar || (d.k === 'ge' && r.ar.includes('t')) || (d.k === 'sw' && r.ar.includes('w')) || (d.k === 'sp' && r.ar.includes('p')) || ['l', 's', 'k'].some(x => r.ar.includes(x) && BEF_D[x].includes(d.id));
+// Befreiung oder Krankheit an einem Tag: ganzer Zeitraum (r) oder nur dieser Tag aus der Anwesenheit.
+// strict: war die Person an dem Tag laut Anwesenheit doch dabei, gilt der Zeitraum für diesen Tag nicht.
+function befOn(c, sid, d, date, strict) {
+  const own = ((c.att || {})[date + '|sport'] || {})[sid];
+  if (strict && own != null && own !== 'bef' && own !== 'vk') return null;
+  const r = (c.rng || []).filter(x => x.sid === sid && x.subj === 'sport' && (x.st === 'bef' || x.st === 'vk') && date >= x.from && date <= x.to && befCovers(x, d)).sort((a, b) => b.to.localeCompare(a.to))[0];
+  if (r) return { st: r.st, r };
+  return own === 'bef' || own === 'vk' ? { st: own, day: date } : null;
+}
+function befTxt(o) {
+  const t = todayStr(), w = befW(o.st);
+  if (o.r) return `${o.r.to < t ? 'war ' : ''}${w} bis ${dm(o.r.to)}`;
+  return o.day === t ? 'heute ' + w : `war am ${dm(o.day)} ${w}`;
+}
+const befTag = (c, sid, d) => { const b = befOn(c, sid, d, todayStr()); return b ? ` <i class="tag">${befTxt(b)}</i>` : ''; };
+// Rückfrage vor dem Eintragen, einmal je Person und Übung. skip: beim Weiterblättern statt „Abbrechen“ zur nächsten Person
+function befAsk(c, sid, did, day, go, skip) {
+  const d = discOf(did), b = befOn(c, sid, d, day || todayStr()), k = c.id + sid + did; ui.befOk = ui.befOk || {};
+  if (!b || ui.befOk[k]) return go();
+  const w = befW(b.st), r = b.r, ar = r ? befArTxt(r) : '';
+  overlay(`<div class="sub">${esc(d.n)}</div><h2>${esc(stud(c, sid).n)} ist ${w}</h2><p class="xq">${r ? `${w === 'krank' ? 'Krank' : 'Befreit'} bis ${fmtDate(r.to)}${ar ? ` (nur ${esc(ar)})` : ''}.` : `Am ${fmtDate(b.day)} als ${w} eingetragen.`} Trotzdem testen?</p>${r && r.n ? `<p class="muted small xq">Notiz: ${esc(r.n)}</p>` : ''}
+    <button class="btn" data-k="y">Trotzdem testen</button><button class="btn sec" data-k="n">${skip ? 'Überspringen' : 'Abbrechen'}</button><p class="muted small xq ce">Die Befreiung bleibt bestehen.</p>`.replace('Die Befreiung bleibt', w === 'krank' ? 'Der Eintrag bleibt' : 'Die Befreiung bleibt'), (e, ov) => {
+    const q = e.target.closest('[data-k]'); if (!q) return; ov.remove();
+    if (q.dataset.k === 'y') { ui.befOk[k] = 1; go(); } else if (skip) skip();
+  });
+}
+const befNew = (c, sid) => ({ cid: c.id, id: null, sid: sid || '', st: 'bef', from: todayStr(), to: todayStr(), ar: null, n: '' });
+function Bef(c) {
+  const f = ui.bf = ui.bf && ui.bf.cid === c.id ? ui.bf : befNew(c), t = todayStr();
+  const seg = (arr, cur, a) => `<div class="xseg">${arr.map(([v, l]) => `<button class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" ${A(a, v)}>${l}</button>`).join('')}</div>`;
+  const L = (c.rng || []).filter(r => r.subj === 'sport' && r.to >= t && stud(c, r.sid)).sort((x, y) => cmpSt(stud(c, x.sid), stud(c, y.sid)) || x.from.localeCompare(y.from));
+  return `${topBar(f.id ? 'Befreiung ändern' : 'Befreiung', c.name + ' · Sport', `c/${c.id}/att`, true)}<main>
+    <div class="card xfm"><label>Person <select data-bf="sid"><option value="">bitte wählen</option>${c.st.map(s => `<option value="${s.id}" ${s.id === f.sid ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select></label>
+    <b class="xl">Status</b>${seg([['bef', 'befreit'], ['vk', 'krank']], f.st, 'befSt')}<p class="muted small xq">„Befreit“ gilt auch bei einer Verletzung oder mit Attest.</p>
+    <b class="xl">Zeitraum</b><div class="row"><label>von <input type="date" data-bf="from" value="${f.from}"></label><label>bis <input type="date" data-bf="to" value="${f.to}"></label></div>
+    <b class="xl">${f.st === 'vk' ? 'Gilt für' : 'Befreit von'}</b>${seg([['a', 'ganzer Sportunterricht'], ['b', 'nur bestimmte']], f.ar ? 'b' : 'a', 'befAll')}
+    ${f.ar ? `<div class="xticks">${BEF_AR.map(([k, l]) => `<button aria-pressed="${f.ar.includes(k)}" class="${f.ar.includes(k) ? 'on' : ''}" ${A('befAr', k)}><i>${f.ar.includes(k) ? '✓' : ''}</i>${l}</button>`).join('')}</div>` : ''}
+    <label>Notiz <input data-bf="n" value="${esc(f.n)}" maxlength="200" placeholder="z. B. Attest liegt vor" autocomplete="off"></label></div>
+    <div class="xinfo">In den Leistungen steht dann „${befW(f.st)} bis …“. Du kannst die Person trotzdem testen.${f.ar ? ' In der Anwesenheit bleibt sie anwesend, weil sie teilweise mitmacht.' : ' In der Anwesenheit wird der Status in dieser Zeit automatisch gesetzt.'}</div>
+    <button class="btn" ${A('befSave')}>Speichern</button>${f.id ? `<button class="btn sec" ${A('befNeu')}>Nicht ändern</button>` : ''}
+    ${L.length ? `<h3>Eingetragen</h3><div class="card">${L.map(r => `<div class="xbe"><button ${A('befEdit', r.id)}><b>${esc(stud(c, r.sid).n)}</b><small>${befW(r.st)} ${dm(r.from)} bis ${fmtDate(r.to)}${r.ar ? ' · ' + esc(befArTxt(r)) : ''}${r.n ? '<br>' + esc(r.n) : ''}</small></button><button class="del" aria-label="Löschen" ${A('delRange', r.id)}>✕</button></div>`).join('')}</div><p class="muted small">Antippen zum Ändern.</p>` : ''}</main>`;
+}
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.bf; if (k && ui.bf) ui.bf[k] = e.target.value; });
+{
+  const old = actions.openRange;
+  actions.openRange = sid => { if (ui.att.subj !== 'sport') return old(sid); const c = curClass(); ui.bf = befNew(c, sid); nav(`c/${c.id}/bef`); };
+}
+Object.assign(actions, {
+  befSt: v => { ui.bf.st = v; render(); },
+  befAll: v => { ui.bf.ar = v === 'b' ? ui.bf.ar || [] : null; render(); },
+  befAr: k => { const a = ui.bf.ar; ui.bf.ar = a.includes(k) ? a.filter(x => x !== k) : a.concat(k); render(); },
+  befNeu: () => { ui.bf = null; render(); },
+  befEdit: id => { const c = curClass(), r = (c.rng || []).find(x => x.id === id); if (!r) return; ui.bf = { cid: c.id, id, sid: r.sid, st: r.st, from: r.from, to: r.to, ar: r.ar ? r.ar.slice() : null, n: r.n || '' }; if (/\/bef$/.test(location.hash)) { render(); window.scrollTo(0, 0); } else nav(`c/${c.id}/bef`); },
+  befSave: () => {
+    const c = curClass(), f = ui.bf; if (!f.sid) return toast('Bitte eine Person wählen');
+    if (!f.from || !f.to || f.to < f.from) return toast('Zeitraum prüfen');
+    if (f.ar && !f.ar.length) return toast('Bitte mindestens einen Bereich wählen');
+    c.rng = c.rng || []; let r = c.rng.find(x => x.id === f.id); if (!r) c.rng.push(r = { id: uid(), subj: 'sport' });
+    Object.assign(r, { sid: f.sid, from: f.from, to: f.to, st: f.st }); if (f.ar) r.ar = f.ar.slice(); else delete r.ar;
+    if (f.n.trim()) r.n = f.n.trim(); else delete r.n;
+    ui.bf = null; ui.befOk = {}; save(); toast('Gespeichert'); goBack(`c/${c.id}/att`);
+  }
+});
+
+/* ---------- Fehlt noch: wer hat bei welcher Übung noch keinen Wert ---------- */
+function fnHas(c, sm, s, d) {
+  const sp = S(c, sm);
+  if (d.special === 'tur') return rmode(d, c.jg, s.s) ? !!turRes(c, sm, s) : turPts(sp.tur[s.id]) > 0;
+  if (d.special === 'sw') return Object.values(sp.sw[s.id] || {}).some(Boolean);
+  if (rawBest(d, (sp.res[s.id] || {})[d.id]) != null) return true;
+  if (d.special) return false;
+  return !!rTx(d, c.jg, s.s, (sp.rate[s.id] || {})[d.id]) || !!oldRate(d, sp, s);
+}
+const fnDays = (c, sm, s, d) => { const l = attOf(c, sm, s.id, d.id).map(x => x.d).filter(Boolean); if (l.length) return l; const t = (c.dts || {})[sm + '|' + s.id + '|' + d.id]; return t ? [t] : []; };
+const dayList = l => (l.length === 1 ? `am ${dm(l[0])}` : l.length === 2 ? `am ${dm(l[0])} und ${dm(l[1])}` : `an ${l.length} Tagen`);
+// open: zählt als fehlend. Wer am Testtag befreit oder krank war und es noch ist, steht dabei, zählt aber nicht
+function fnCalc(c, sm) {
+  const out = [], t = todayStr();
+  CATS.forEach(k => dsFor(k.id, c.jg).forEach(d => {
+    if (d.special === 'bmi') return;
+    const has = c.st.filter(s => fnHas(c, sm, s, d)); if (!has.length) return;
+    const days = [...new Set(has.flatMap(s => fnDays(c, sm, s, d)))].sort();
+    const miss = c.st.filter(s => !has.includes(s)).map(s => {
+      const aff = days.map(x => [x, befOn(c, s.id, d, x, true)]).filter(x => x[1]); if (!aff.length) return { s, open: true };
+      const b = aff[aff.length - 1][1], act = b.r ? b.r.to >= t : b.day === t;
+      return { s, open: !act, txt: befTxt(b) + (aff.length < days.length && (b.r || aff.length > 1) ? `, nur ${dayList(aff.map(x => x[0]))}` : '') };
+    });
+    out.push({ d, k: k.id, days, miss, open: miss.filter(m => m.open).length });
+  }));
+  return out;
+}
+const fnBadge = c => { const sm = sem() || 1, n = fnCalc(c, sm).filter(x => x.open).length; return `<button class="xib" aria-label="Fehlt noch${n ? `: ${n} Übungen` : ''}" ${A('nav', `c/${c.id}/fehlt`)}>${icon('fehlt', 24)}${n ? `<em>${n}</em>` : ''}</button>`; };
+function Fehlt(c) {
+  const sm = sem() || 1, L = fnCalc(c, sm), by = ui.fnBy || 'u', n = c.st.length;
+  if (ui.fnY != null) { const y = ui.fnY; ui.fnY = null; setTimeout(() => window.scrollTo(0, y), 0); }
+  const seg = `<div class="xseg">${[['u', 'Nach Übung'], ['p', 'Nach Person']].map(([v, l]) => `<button class="${by === v ? 'on' : ''}" aria-pressed="${by === v}" ${A('fnBy', v)}>${l}</button>`).join('')}</div>`;
+  const card = x => { const h = n - x.miss.length, b = x.miss.length - x.open, dy = x.days;
+    return `<div class="card xfc" style="border-left:6px solid ${PAL[x.k][1]}"><div class="xkt"><b>${esc(x.d.n)}</b>${x.open ? `<span class="xcnt">${x.open} ${x.open === 1 ? 'fehlt' : 'fehlen'}</span>` : `<span class="xgut">✓ ${b ? 'sonst komplett' : 'komplett'}</span>`}</div><div class="xbar"><i style="width:${100 * h / n}%;background:${PAL[x.k][1]}"></i></div>
+    <small class="muted">${dy.length ? `getestet ${dayList(dy)}${dy.length > 2 ? `, zuletzt ${dm(dy[dy.length - 1])}` : ''} · ` : ''}${h} von ${n} fertig${b ? ` · ${b} befreit/krank` : ''}</small>
+    ${x.miss.length ? `<div class="xnms">${x.miss.map(m => `<button${m.txt ? ' class="bo"' : ''} ${A('fnGo', { s: m.s.id, d: x.d.id })}>${esc(m.s.n)}${m.txt ? `<em>${m.txt}</em>` : ''}</button>`).join('')}</div>` : ''}</div>`; };
+  let body;
+  if (!L.length) body = '<p class="muted">In diesem Semester ist noch kein Wert eingetragen. Hier erscheinen nur Übungen, bei denen schon jemand einen Wert hat.</p>';
+  else if (by === 'u') body = L.filter(x => x.miss.length).concat(L.filter(x => !x.miss.length)).map(card).join('');
+  else {
+    const P = c.st.map(s => [s, L.map(x => [x, x.miss.find(m => m.s === s)]).filter(x => x[1])]).filter(x => x[1].length);
+    body = P.length ? `<div class="mzt">${P.map(([s, l]) => `<div class="mzr${s.s === 'W' ? ' w' : s.s === 'M' ? ' m' : ''}"><div class="mzl xpf"><span class="mzname">${esc(s.n)}</span><div>${l.map(([x, m]) => `<button style="background:${PAL[x.k][0]}" ${A('fnGo', { s: s.id, d: x.d.id })}>${esc(x.d.n)} +</button>${m.txt ? `<em>${m.txt}</em>` : ''}`).join('')}</div></div></div>`).join('')}</div>` : '<p class="muted">Alle haben bei jeder Übung einen Wert.</p>';
+  }
+  return `${topBar('Fehlt noch', c.name + ' · ' + sm + '. Semester', `c/${c.id}/sport`, true)}<main>${chips([[1, '1. Semester', PAL.sem], [2, '2. Semester', PAL.sem]], sm, 'setSem')}${L.length ? seg + '<p class="muted small xq">Antippen und den Wert gleich eintragen. Orange: Am Testtag befreit oder krank.</p>' : ''}${body}</main>`;
+}
+Object.assign(actions, {
+  fnBy: v => { ui.fnBy = v; render(); },
+  fnGo: ({ s, d }) => {
+    const c = curClass(), st = stud(c, s), dd = discOf(d); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.');
+    if (dd.special === 'tur') { ui.fnY = window.scrollY; return actions.turOpen({ s, g: turKeys(st)[0] }); }
+    if (dd.special === 'sw') { ui.fnY = window.scrollY; return nav(`c/${c.id}/sw/${s}`); }
+    if (dd.special === 'jong' || !rmode(dd, c.jg, st.s)) return actions.sportEnter({ s, d, miss: 1 });
+    ui.fnY = window.scrollY; ui.sport.cat = dd.k; ui.sport.disc = d; nav(`c/${c.id}/sport`);
+  }
+});
+
+/* ---------- Stoppuhr für Übungen auf Zeit ---------- */
+const SWD = ['kf_20', 'kf_bum', 'la_60', 'la_100', 'la_110h', 'ko_runde', 'ko_beuge', 'ko_plank'];
+const isSwD = d => SWD.includes(d.id) || (!!d.custom && !d.rate && /^(s|sek\.?|sekunden?)$/i.test((d.u || '').trim()));
+const swHold = d => d.id === 'ko_beuge' || d.id === 'ko_plank' || (!!d.custom && !d.lo);
+const SWK = 'notenbox.sw'; let swInt = null, xWake = null, swTap = null;
+const swSave = () => { try { if (ui.sw) localStorage.setItem(SWK, JSON.stringify(ui.sw)); else localStorage.removeItem(SWK); } catch (e) { } };
+ui.sw = (() => { try { return JSON.parse(localStorage.getItem(SWK)) || null; } catch (e) { return null; } })();
+if (ui.sw && (!cls(ui.sw.cid) || !discOf(ui.sw.did))) { ui.sw = null; swSave(); }
+const xWakeOn = () => { try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { xWake = w; }).catch(() => { }); } catch (e) { } };
+const xWakeOff = () => { try { xWake && xWake.release(); } catch (e) { } xWake = null; };
+const swShow = ms => (Math.floor(ms / 100) / 10).toFixed(1).replace('.', ',');
+// Laufzeiten auf Zehntel gerundet, gehaltene Zeiten in ganzen Sekunden
+const swRaw = (d, ms) => (swHold(d) ? String(Math.floor(ms / 1000)) : (Math.round(ms / 100) / 10).toFixed(1).replace('.', ','));
+function swTick() { const w = ui.sw, e = document.getElementById('swT'); if (!w || w.phase !== 'run' || !e) { clearInterval(swInt); swInt = null; return; } e.textContent = swShow(Date.now() - w.t0); }
+// genauer Zeitpunkt: der Moment, in dem der Finger das Glas berührt, nicht das Loslassen
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-a="swHit"],[data-a="swGo"]'); swTap = b ? { b, t: Date.now() } : null; }, true);
+const tapT = el => (swTap && swTap.b === el && Date.now() - swTap.t < 1500 ? swTap.t : Date.now());
+function askEnd(what, name, time, word, yes, no) {
+  overlay(`<h2>${what} beenden?</h2><p class="xq">Alle sind ${word === 'hält' ? 'fertig' : 'im Ziel'}. Zuletzt angetippt: <b>${esc(name)}</b> mit <b>${time}</b>.</p><button class="btn xja" data-k="y">Ja, ${what} beenden</button><button class="btn sec" data-k="n">↩ Nein, ${esc(name)} ${word} noch</button><p class="muted small xq ce">Die Uhr läuft im Hintergrund weiter, bis du bestätigst.</p>`,
+    (e, ov) => { const k = e.target.closest('[data-k]'); if (!k) return; ov.remove(); (k.dataset.k === 'y' ? yes : no)(); });
+}
+const swBtn = (c, d) => (isSwD(d) ? `<button class="btn xsw" ${A('swOpen', d.id)}>${icon('uhr', 22)} Mit Stoppuhr eintragen${ui.sw && ui.sw.cid === c.id && ui.sw.did === d.id ? ' (läuft / offen)' : ''}</button>` : d.id === 'kf_lauf' ? `<button class="btn xsw" ${A('nav', `c/${c.id}/t8`)}>${icon('uhr', 22)} 8-Minuten-Timer${ui.t8 && ui.t8.phase === 'run' ? ' (läuft)' : ''}</button>` : '');
+function Stopp(c, did) {
+  const d = discOf(did), back = `c/${c.id}/sport`; if (!d || !isSwD(d)) return Sport(c);
+  const hold = swHold(d), w = ui.sw && ui.sw.cid === c.id && ui.sw.did === did ? ui.sw : null, nm = id => esc((stud(c, id) || { n: '?' }).n), u = ' <small>s</small>';
+  const head = s => topBar(d.n, c.name + ' · ' + s, back);
+  if (!w) {
+    if (!ui.swD || ui.swD.cid !== c.id || ui.swD.did !== did) ui.swD = { cid: c.id, did, sel: [], done: [] };
+    const D = ui.swD, sm = sem() || 1, sp = S(c, sm), k = D.sel.length;
+    const row = s => { const on = D.sel.includes(s.id), rb = rawBest(d, (sp.res[s.id] || {})[d.id]); return `<button class="arow ${on ? 'on' : ''}" aria-pressed="${on}" ${A('swSel', s.id)}><span>${esc(s.n)}${mtTag(s)}${befTag(c, s.id, d)}<br><small>${D.done.includes(s.id) ? '✓ gerade gestoppt, ' : ''}${rb != null ? 'Bester ' + esc(rb) + ' s' : 'noch kein Wert'}</small></span><b>${on ? '✓' : ''}</b></button>`; };
+    return `${head('Stoppuhr')}<main><p class="muted xq">Wer ${hold ? 'ist' : 'läuft'} in dieser Gruppe?</p>
+    <div class="row"><button class="btn sec" ${A('swAll', 1)}>Alle</button><button class="btn sec" ${A('swAll', 0)}>Keiner</button><button class="btn sec" ${A('swAll', 2)}>Alle ohne Wert</button></div>
+    <div class="card">${allSt(c).map(row).join('')}</div>
+    <div class="xfoot"><button class="btn" ${A('swNext')} ${k ? '' : 'disabled'}>Weiter mit ${k} ${k === 1 ? 'Person' : 'Personen'}</button></div></main>`;
+  }
+  const act = w.order.filter(id => w.fin[id] == null), dn = w.order.filter(id => w.fin[id] != null).sort((a, b) => (hold ? w.fin[b] - w.fin[a] : w.fin[a] - w.fin[b])), word = hold ? 'Hält' : 'Läuft';
+  if (w.phase !== 'done') {
+    const run = w.phase === 'run'; if (run) setTimeout(() => { if (!swInt) swInt = setInterval(swTick, 100); swTick(); }, 0);
+    return `${head('Stoppuhr')}<main><div class="cpT xT" id="swT">${run ? swShow(Date.now() - w.t0) : '0,0'}</div>
+    ${run ? `<button class="btn xstop" ${A('swEnd')}>■ Stopp</button><p class="muted small xq ce">Tippe den Namen, sobald die Person ${hold ? 'aufhört' : 'im Ziel ist'}.</p>` : `<button class="btn xja xgo" ${A('swGo')}>▶ Start</button>`}
+    <h3>${run ? word + ' noch' : 'Am Start'} (${act.length})</h3>${act.length ? `<div class="xg2">${act.map(id => `<button class="xtile" ${run ? A('swHit', id) : 'disabled'}><span>${nm(id)}</span><b>${run ? (hold ? 'Stopp' : 'Ziel') : '&nbsp;'}</b></button>`).join('')}</div>` : '<p class="muted xq">niemand mehr</p>'}
+    ${dn.length ? `<h3>${hold ? 'Fertig' : 'Im Ziel'} (${dn.length})</h3><div class="card">${dn.map((id, i) => `<div class="xfin"><i>${i + 1}.</i><span>${nm(id)}</span><b>${swRaw(d, w.fin[id])}${u}</b><button aria-label="${nm(id)} ${hold ? 'hält' : 'läuft'} noch" ${A('swRe', id)}>↩</button></div>`).join('')}</div>` : ''}
+    ${run ? '' : `<button class="btn sec" ${A('swBack')}>Zurück zur Auswahl</button>`}${run ? `<button class="btn danger" ${A('swCancel')}>Abbrechen (nichts speichern)</button>` : ''}</main>`;
+  }
+  const sp = S(c, w.sm), pal = PAL[d.k] || PAL.sport;
+  const rows = dn.concat(act).map(id => {
+    const s = stud(c, id); if (!s) return ''; const a = (sp.res[id] || {})[did] || [], o = rawBest(d, a), t = w.fin[id] == null ? null : w.val && w.val[id] || swRaw(d, w.fin[id]), nb = t != null ? rawBest(d, [o, t].filter(x => x != null)) : o, g = attGrade(d, c, s, nb);
+    const sub = t == null ? 'ohne Zeit' : o == null ? (a.length + 1) + '. Versuch' : num(nb) !== num(o) ? '<em class="xup">neuer Bestwert</em>' : `Bester bleibt ${esc(o)} s`;
+    return `<div class="mzr${s.s === 'W' ? ' w' : s.s === 'M' ? ' m' : ''}"><div class="mzl"><span class="mzname">${esc(s.n)}<small>${sub}</small></span><button class="lzv bx${t == null ? ' e' : ''}" ${A('swEdit', id)}>${t == null ? '+ Zeit' : esc(t) + u}</button><span class="lzn${g == null ? ' e' : ''}">${fmt(g)}</span></div></div>`; }).join('');
+  return `${head('Zeiten prüfen')}<main><p class="muted xq">Zeit antippen, um sie zu ändern.</p>
+    <div class="mzt lz" style="--c:${pal[0]};--d:${pal[1]}"><div class="mzl mzh"><span class="mzname">Name</span><span class="lzv h" style="width:100px">Zeit</span><span class="lzn h">Note</span></div>${rows}</div>
+    <button class="btn xja" ${A('swFin')} ${dn.length ? '' : 'disabled'}>Zeiten übernehmen</button><button class="btn sec" ${A('swFin', 1)} ${dn.length ? '' : 'disabled'}>Übernehmen und nächste Gruppe stoppen</button>
+    <button class="btn sec" ${A('swResume')}>↩ Zurück zur laufenden Uhr</button><button class="btn danger" ${A('swCancel')}>Verwerfen (nichts speichern)</button></main>`;
+}
+const swStop = () => { const w = ui.sw; if (!w) return; w.phase = 'done'; clearInterval(swInt); swInt = null; xWakeOff(); swSave(); render(); };
+Object.assign(actions, {
+  swOpen: did => {
+    const c = curClass(), w = ui.sw, go = () => nav(`c/${c.id}/stopp/${did}`);
+    if (!w || (w.cid === c.id && w.did === did)) return go();
+    if (w.phase === 'ready') { ui.sw = null; swSave(); return go(); }
+    const o = cls(w.cid);
+    overlay(`<h2>Andere Stoppuhr noch offen</h2><p class="xq">${esc(discOf(w.did).n)}, ${esc(o.name)}: Die Zeiten sind noch nicht übernommen.</p><button class="btn" data-k="y">Dorthin wechseln</button><button class="btn danger" data-k="n">Verwerfen und neu beginnen</button>`, (e, ov) => { const k = e.target.closest('[data-k]'); if (!k) return; ov.remove(); if (k.dataset.k === 'y') nav(`c/${w.cid}/stopp/${w.did}`); else { ui.sw = null; swSave(); go(); } });
+  },
+  swSel: id => { const c = curClass(), D = ui.swD; if (D.sel.includes(id)) { D.sel = D.sel.filter(x => x !== id); return render(); } befAsk(c, id, D.did, null, () => { D.sel.push(id); render(); }); },
+  swAll: v => { const c = curClass(), D = ui.swD, d = discOf(D.did), sm = sem() || 1; D.sel = v ? c.st.filter(s => !befOn(c, s.id, d, todayStr()) && (v === 1 || rawBest(d, (S(c, sm).res[s.id] || {})[d.id]) == null)).map(s => s.id) : []; render(); },
+  swNext: () => { const c = curClass(), D = ui.swD; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); if (!D || !D.sel.length) return; ui.sw = { cid: c.id, did: D.did, sm: sem() || 1, phase: 'ready', order: allSt(c).filter(s => D.sel.includes(s.id)).map(s => s.id), fin: {}, val: {}, t0: 0 }; swSave(); render(); window.scrollTo(0, 0); },
+  swBack: () => { ui.sw = null; swSave(); render(); },
+  swGo: (p, el) => { const w = ui.sw; if (!w || w.phase !== 'ready') return; w.t0 = tapT(el); w.day = todayStr(); w.phase = 'run'; xWakeOn(); try { navigator.vibrate && navigator.vibrate(60); } catch (e) { } swSave(); render(); },
+  swHit: (id, el) => {
+    const w = ui.sw; if (!w || w.phase !== 'run' || w.fin[id] != null) return; w.fin[id] = Math.max(0, tapT(el) - w.t0); try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } swSave(); render();
+    if (w.order.some(x => w.fin[x] == null)) return; const c = cls(w.cid), d = discOf(w.did), h = swHold(d);
+    askEnd(h ? 'Durchgang' : 'Lauf', stud(c, id).n, swRaw(d, w.fin[id]) + ' s', h ? 'hält' : 'läuft', swStop, () => actions.swRe(id));
+  },
+  swRe: id => { const w = ui.sw; if (!w || w.phase !== 'run') return; delete w.fin[id]; swSave(); render(); },
+  swEnd: () => { const w = ui.sw; if (!w) return; const n = w.order.filter(x => w.fin[x] == null).length; if (n && !confirm(`${n === 1 ? 'Eine Person hat' : n + ' Personen haben'} noch keine Zeit. Trotzdem beenden?`)) return; swStop(); },
+  swResume: () => { const w = ui.sw; if (!w) return; w.phase = 'run'; xWakeOn(); swSave(); render(); },
+  swCancel: () => { if (!confirm('Alle Zeiten dieser Gruppe verwerfen? Es wird nichts gespeichert.')) return; ui.sw = null; clearInterval(swInt); swInt = null; xWakeOff(); swSave(); render(); },
+  swEdit: id => {
+    const w = ui.sw, c = curClass(), d = discOf(w.did), s = stud(c, id), sp = S(c, w.sm), ob = rawBest(d, (sp.res[id] || {})[d.id]);
+    openKeypad({ title: s.n, sub: d.n + ' · Zeit ändern', unit: 's', edit: true, vals: w.fin[id] == null ? [] : [(w.val && w.val[id]) || swRaw(d, w.fin[id])], preview: (vals, cur) => attPrev(c, s, d, ob, vals, cur),
+      onSave: vals => { const v = vals.length ? num(vals[0]) : null; w.val = w.val || {}; if (v == null || v <= 0) { delete w.fin[id]; delete w.val[id]; } else { w.fin[id] = Math.round(v * 1000); w.val[id] = vals[0]; } swSave(); } });
+  },
+  swFin: again => {
+    const w = ui.sw, c = curClass(); if (!w) return; if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); const d = discOf(w.did), ids = w.order.filter(id => w.fin[id] != null && stud(c, id));
+    ids.forEach(id => attAdd(c, w.sm, id, w.did, (w.val && w.val[id]) || swRaw(d, w.fin[id]), w.day)); save();
+    const D = ui.swD && ui.swD.cid === c.id && ui.swD.did === w.did ? ui.swD : { cid: c.id, did: w.did, done: [] }; D.done = [...new Set(D.done.concat(ids))]; D.sel = []; ui.swD = again ? D : null;
+    ui.sw = null; swSave(); toast(ids.length + (ids.length === 1 ? ' Zeit' : ' Zeiten') + ' übernommen');
+    if (again) { render(); window.scrollTo(0, 0); } else { ui.sport.cat = d.k; ui.sport.disc = d.id; goBack(`c/${c.id}/sport`, `c/${c.id}/sport`); }
+  }
+});
+// 100 m Freistil: gleiche Rückfrage nach der letzten Person
+{
+  const hit = actions.s1Hit;
+  actions.s1Hit = id => {
+    const s1 = ui.s1; if (!s1 || s1.phase !== 'run' || s1.fin[id] != null) return; hit(id);
+    if (s1.order.some(x => s1.fin[x] == null)) return;
+    askEnd('Rennen', stud(curClass(), id).n, s1Fmt(s1.fin[id]), 'schwimmt', () => actions.s1End(), () => actions.s1Re(id));
+  };
+}
+
+/* ---------- 8-Minuten-Timer: nur Zeit und Signale (Halbzeit, 1 Minute Rest, Ende) ---------- */
+const T8K = 'notenbox.t8', T8 = 480; let t8Int = null;
+const t8Save = () => { try { if (ui.t8) localStorage.setItem(T8K, JSON.stringify(ui.t8)); else localStorage.removeItem(T8K); } catch (e) { } };
+ui.t8 = (() => { try { return JSON.parse(localStorage.getItem(T8K)) || null; } catch (e) { return null; } })();
+const t8Left = () => Math.max(0, Math.ceil((ui.t8.end - Date.now()) / 1000));
+function t8Tick() {
+  const t = ui.t8; if (!t || t.phase !== 'run') { clearInterval(t8Int); t8Int = null; return; }
+  const l = t8Left(), e = document.getElementById('t8T'), on = /\/t8$/.test(location.hash); if (e) e.textContent = cpFmt(l);
+  if (l <= 240 && !t.h) { t.h = 1; t8Save(); if (l > 230) cpBeep(1); if (on) render(); }
+  if (l <= 60 && !t.m) { t.m = 1; t8Save(); if (l > 50) cpBeep(2); if (on) render(); }
+  if (l <= 0) { t.phase = 'done'; t8Save(); if (Date.now() - t.end < 10000) cpHorn(); clearInterval(t8Int); t8Int = null; xWakeOff(); if (on) render(); }
+}
+const t8Run = () => { if (ui.t8 && ui.t8.phase === 'run') { if (!t8Int) t8Int = setInterval(t8Tick, 250); t8Tick(); } };
+function Timer8(c) {
+  const t = ui.t8, run = t && t.phase === 'run', done = t && t.phase === 'done';
+  const st = (ok, l) => `<div class="xsig${ok ? ' on' : ''}"><i>${ok ? '✓' : ''}</i>${l}</div>`;
+  return `${topBar('8-Minuten-Timer', '8-Min-Lauf · ' + c.name, `c/${c.id}/sport`, true)}<main>
+    <div class="cpT xT8 ${done ? 'end' : ''}" id="t8T">${cpFmt(run ? t8Left() : done ? 0 : T8)}</div>
+    ${run ? `<button class="btn xstop" ${A('t8End')}>■ Abbrechen</button>` : `<button class="btn xja xgo" ${A('t8Go')}>▶ ${done ? 'Nochmal starten' : 'Start'}</button>`}
+    <div class="card">${st(t && t.h, 'Halbzeit (4 Minuten): ein Ton')}${st(t && t.m, 'Noch 1 Minute: zwei Töne')}${st(done, 'Ende: Tröte')}</div>
+    <p class="muted small xq">Ton am Handy einschalten. Der Bildschirm bleibt an. Der Timer trägt nichts ein.</p></main>`;
+}
+Object.assign(actions, {
+  t8Go: () => { cpCtx(); cpTone(880, 0, 0.15, 'sine', 0.4); ui.t8 = { phase: 'run', end: Date.now() + T8 * 1000, h: 0, m: 0 }; t8Save(); xWakeOn(); render(); t8Run(); },
+  t8End: () => { if (!confirm('Timer abbrechen?')) return; ui.t8 = null; t8Save(); clearInterval(t8Int); t8Int = null; xWakeOff(); render(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if ((ui.t8 && ui.t8.phase === 'run') || (ui.sw && ui.sw.phase === 'run')) xWakeOn(); t8Tick(); });
+if (ui.t8 && ui.t8.phase === 'done') { ui.t8 = null; t8Save(); }
+setTimeout(t8Run, 500);
+
+/* ---------- Entwicklung über die Schuljahre (Person oder ganze Klasse) ---------- */
+// Dieselbe Person in früheren Schuljahren: gleicher Name und Geburtsdatum; ohne Datum muss die Klassenstufe zum Schuljahr passen
+function ewLinks(c, s) {
+  const y0 = syStart(c.year || curSY()), nk = nameKey(s.n), by = {};
+  db.classes.forEach(x => {
+    const y = syStart(x.year || curSY()); if (x === c || y >= y0) return;
+    x.st.forEach(p => { if (nameKey(p.n) !== nk) return; const sure = !!s.b && s.b === p.b; if (s.b && p.b ? !sure : y0 - y !== c.jg - x.jg) return; if (!by[y] || sure) by[y] = { y, c: x, s: p }; });
+  });
+  return Object.values(by).sort((a, b) => a.y - b.y).concat({ y: y0, c, s });
+}
+const ewDiscs = () => CATS.flatMap(k => DISCS.filter(d => d.k === k.id && !d.rate && !d.pf && d.special !== 'bmi' && d.special !== 'sw'));
+const shSum = l => SH_N.slice(0, l).reduce((a, b) => a + b, 0);
+// Rechenwert: beim Shuttle Run die Zahl aller Bahnen, sonst der Wert selbst
+const ewNum = (d, raw) => { if (d.id !== 'la_shuttle') return num(raw); const m = String(raw).match(/^(\d+)(?:\/(\d+))?$/); return m ? shSum(+m[1] - 1) + +(m[2] || 0) : null; };
+function ewFmt(d, x, ax) {
+  if (d.id === 'la_shuttle') { let n = Math.round(x), l = 0; while (l < SH_N.length - 1 && n > SH_N[l]) n -= SH_N[l++]; return (l + 1) + '/' + n; }
+  if (d.fmt === 'time') { const t = s1Fmt(x * 1000).replace('.', ','); return ax ? t.replace(/,0$/, '') : t; }
+  const r = x >= 100 ? String(Math.round(x)) : (Math.round(x * 10) / 10).toFixed(1); return (d.u === 's' && !swHold(d) && !ax ? r : r.replace(/\.0$/, '')).replace('.', ',');
+}
+const ewU = d => (d.fmt === 'time' ? 'min' : d.id === 'la_shuttle' ? '' : d.special === 'tur' ? 'P' : d.special === 'jong' ? 'Wdh.' : d.u || '');
+// Bester Wert einer Person in einem Schuljahr (beide Semester)
+function ewVal(L, d) {
+  if (d.special === 'tur') { if (rmode(d, L.c.jg, L.s.s)) return null; const p = Math.max(turPts(S(L.c, 1).tur[L.s.id]), turPts(S(L.c, 2).tur[L.s.id])); return p ? { x: p, g: attGrade(d, L.c, L.s, String(p)) } : null; }
+  const rb = rawBest(d, [1, 2].flatMap(m => (S(L.c, m).res[L.s.id] || {})[d.id] || [])); if (rb == null) return null; const x = ewNum(d, rb);
+  return x == null ? null : { x, g: d.special !== 'jong' && rmode(d, L.c.jg, L.s.s) ? null : attGrade(d, L.c, L.s, rb) };
+}
+// Reihen: je Schuljahr { y, jg, n Personen mit Wert, x Durchschnitt, g Note (nur Person) }
+function ewData(c, links, d) {
+  const by = {}, y0 = syStart(c.year || curSY()), one = links.length === 1;
+  links.forEach(ls => ls.forEach(L => { const v = ewVal(L, d); if (v) (by[L.y] = by[L.y] || { y: L.y, jg: one ? L.c.jg : c.jg - (y0 - L.y), v: [] }).v.push(v); }));
+  return Object.values(by).sort((a, b) => a.y - b.y).map(p => ({ y: p.y, jg: p.jg, n: p.v.length, x: mean(p.v.map(v => v.x)), g: one ? p.v[0].g : null }));
+}
+function ewDiff(d, P) {
+  const rd = x => (d.fmt === 'time' || (x < 100 && d.id !== 'la_shuttle') ? Math.round(x * 10) / 10 : Math.round(x)), a = rd(P[0].x), z = rd(P[P.length - 1].x), f = z - a, up = d.lo ? f < 0 : f > 0;
+  if (ewFmt(d, a) === ewFmt(d, z)) return { t: 'gleich', w: '', up: 0 };
+  const far = ['kf_sw', 'la_weit', 'la_drei', 'la_schlag', 'la_kugel', 'la_speer'].includes(d.id);
+  const w = d.lo ? ['schneller', 'langsamer'] : d.id === 'la_hoch' ? ['höher', 'niedriger'] : far ? ['weiter', 'kürzer'] : swHold(d) || d.u === 's' ? ['länger', 'kürzer'] : ['mehr', 'weniger'], q = Math.abs(f);
+  const t = d.id === 'la_shuttle' ? (Math.round(q) || 1) + (Math.round(q) > 1 ? ' Bahnen' : ' Bahn') : d.fmt === 'time' ? (Math.round(q * 10) / 10 + ' s').replace('.', ',') : `${ewFmt(d, q)} ${ewU(d)}`;
+  return { t, w: w[up ? 0 : 1], up: up ? 1 : -1 };
+}
+const ewCol = d => (d.k === 'la' ? '#8a6a00' : (PAL[d.k] || PAL.sport)[1]);
+const ewKl = p => p.jg + '. Kl.';
+function ewMini(d, P) {
+  const v = P.map(p => (d.lo ? -p.x : p.x)), a = Math.min(...v), b = Math.max(...v), X = i => 7 + i * 86 / (v.length - 1), Y = q => (b === a ? 20 : 33 - (q - a) / (b - a) * 26);
+  return `<svg width="100" height="40" aria-hidden="true"><polyline points="${v.map((q, i) => X(i).toFixed(1) + ',' + Y(q).toFixed(1)).join(' ')}" fill="none" stroke="${ewCol(d)}" stroke-width="2" stroke-linejoin="round"/><circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="4" fill="${ewCol(d)}"/></svg>`;
+}
+function ewTicks(d, a, b) {
+  const min = d.id === 'la_shuttle' || d.fmt === 'time' ? 1 : 0.1; if (b - a < min * 2) { a -= min; b += min; }
+  const raw = (b - a) / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), st = Math.max(min, [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= raw - 1e-9)), out = [];
+  for (let i = Math.floor(a / st + 1e-9); i <= Math.ceil(b / st - 1e-9); i++) out.push(+(i * st).toFixed(4)); return out;
+}
+// Linie mit Werten; bei Zeiten ist die Achse umgedreht, damit „nach oben“ immer „besser“ heißt
+function ewChart(d, P, w, h) {
+  const T = ewTicks(d, Math.min(...P.map(p => p.x)), Math.max(...P.map(p => p.x))), lo = T[0], hi = T[T.length - 1], l = 50, r = 28, tp = 30, bt = 30, c = ewCol(d);
+  const X = i => l + 22 + i * (w - l - r - 22) / (P.length - 1), Y = v => { const k = (v - lo) / (hi - lo); return tp + (d.lo ? k : 1 - k) * (h - tp - bt); };
+  return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%" role="img" aria-label="${esc(d.n)}: ${P.map(p => `${p.jg}. Klasse ${ewFmt(d, p.x)}`).join(', ')}">${T.map(v => `<line x1="${l}" x2="${w - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e8ee"/><text x="${l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#52606e">${ewFmt(d, v, 1)}</text>`).join('')}
+  <polyline points="${P.map((p, i) => X(i) + ',' + Y(p.x)).join(' ')}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>${P.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.x)}" r="5" fill="${c}" stroke="#fff" stroke-width="2"/>${i === 0 || i === P.length - 1 ? `<text x="${X(i)}" y="${Y(p.x) - 13}" text-anchor="middle" font-size="15" font-weight="700" fill="#16202b">${ewFmt(d, p.x)}</text>` : ''}<text x="${X(i)}" y="${h - 8}" text-anchor="middle" font-size="12.5" fill="#52606e">${ewKl(p)}</text>`).join('')}</svg>`;
+}
+function Entw(c, who, did) {
+  const s = who === 'k' ? null : stud(c, who); if (who !== 'k' && !s) return ShowList(c);
+  const sx = ui.ewSex || '', links = (s ? [s] : c.st.filter(x => !sx || x.s === sx)).map(x => ewLinks(c, x)), O = s ? '' : 'Ø ';
+  const d = did && discOf(did), base = `c/${c.id}/ew/${who}`, fil = s ? '' : chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], sx, 'ewSex');
+  const head = topBar('Entwicklung', s ? s.n + ' · ' + c.name : c.name + ' · ganze Klasse', d ? base : s ? `c/${c.id}/show/${who}` : `c/${c.id}/ue`, true);
+  if (d) {
+    const P = ewData(c, links, d), df = P.length > 1 && ewDiff(d, P), u = ewU(d);
+    return `${head}<main>${fil}${P.length ? `<div class="card xch"><div class="xkt"><b>${esc(d.n)}</b>${df ? `<span class="${df.up > 0 ? 'xgut' : 'xneu'}">${df.up > 0 ? '▲ ' : df.up < 0 ? '▼ ' : ''}${df.t} ${df.w}</span>` : ''}</div><small class="muted">${s ? 'Bester Wert pro Schuljahr' : 'Durchschnitt der Klasse'}${d.id === 'la_shuttle' ? ' (Stufe/Bahn)' : u ? ` in ${{ m: 'Metern', cm: 'Zentimetern', s: 'Sekunden', min: 'Minuten', P: 'Punkten', Stk: 'Stück', Pkt: 'Punkten' }[u] || esc(u)}` : ''}${d.lo && df ? ', oben ist schneller' : ''}</small>${df ? ewChart(d, P, 356, 230) : '<p class="muted">Die Kurve entsteht, sobald es Werte aus einem zweiten Schuljahr gibt.</p>'}</div>
+    <h3>${s ? 'Werte und Noten' : 'Durchschnitt pro Schuljahr'}</h3><div class="card">${P.slice().reverse().map(p => `<div class="xyr"><span>${p.jg}. Klasse<small>${s ? `${p.y}/${String(p.y + 1).slice(2)}` : `${p.n} mit Wert`}</small></span><b>${ewFmt(d, p.x)} <small>${esc(u)}</small></b>${s ? `<i style="background:${(PAL[d.k] || PAL.sport)[0]}">${fmt(p.g)}</i>` : ''}</div>`).join('')}</div>
+    <p class="muted small xq">${s ? 'Die Grenzen für die Noten steigen mit der Klasse.' : 'Es zählt der beste Wert pro Person und Schuljahr. Gerechnet wird mit den Personen, die heute in der Klasse sind. Leere Felder und Mittester:innen zählen nicht.'}</p>` : '<p class="muted">Dafür gibt es noch keine Werte.</p>'}</main>`;
+  }
+  const L = ewDiscs().map(x => [x, ewData(c, links, x)]).filter(x => x[1].length), two = L.some(x => x[1].length > 1);
+  const row = ([x, P]) => { const u = ewU(x), a = P[0], z = P[P.length - 1], df = P.length > 1 && ewDiff(x, P); return `<button class="xen" ${A('nav', base + '/' + x.id)}><span>${esc(x.n)}<small>${O}${df ? `${ewFmt(x, a.x)} → ` : ''}<b>${ewFmt(x, z.x)} ${esc(u)}</b></small></span>${df ? `${ewMini(x, P)}<em class="${df.up > 0 ? 'g' : ''}">${df.t}<small>${df.w}</small></em>` : `<em class="e">${ewKl(z)}<small>1 Schuljahr</small></em>`}</button>`; };
+  return `${head}<main>${fil}<p class="muted small xq">${two ? `${s ? 'Bester Wert' : 'Durchschnitt'} pro Schuljahr. Kurve nach oben heißt immer: besser geworden. Antippen öffnet die Übung.` : L.length ? 'Bisher gibt es nur Werte aus einem Schuljahr. Die Kurven entstehen ab dem zweiten.' : 'Noch keine Werte eingetragen.'}</p>
+    ${CATS.map(k => { const l = L.filter(x => x[0].k === k.id); return l.length ? `<h3>${k.n}</h3><div class="card">${l.map(row).join('')}</div>` : ''; }).join('')}</main>`;
+}
+Object.assign(actions, { ewSex: ({ v }) => { ui.ewSex = v; render(); } });
+
+/* ---------- Elternblatt: eine A4-Seite je Person ---------- */
+const EB_AC = { ok: '#2f7d4a', fehlt: '#c27a2a', bef: '#5b6fb0', vk: '#8a94a0', kg: '#a24f9c' };
+const ebOpt = () => Object.assign({ ma: 1, no: 0, att: 1, ew: 1, ewd: '', ln: 1, off: [] }, db.cfg.eb);
+const ebEwList = (c, L) => { const links = L.map(s => ewLinks(c, s)); return has(c, 'sport') ? ewDiscs().filter(d => links.some(l => ewData(c, [l], d).length > 1)) : []; };
+function ebSheet(c, s, sm, o, priv) {
+  const T = v => `<b>${fmt(v)}</b>`, sub = ALLS.filter(k => has(c, k) && !o.off.includes(k)), own = c.st.includes(s), sems = sm ? [sm] : [1, 2];
+  const box = (l, v, b) => `<div class="eb-nb${b ? ' b' : ''}">${T(v)}<span>${l}</span></div>`, tr = (a, b, g, bg) => `<tr${bg ? ` class="ebk" style="background:${bg}"` : ''}><td>${esc(a)}</td><td>${esc(b)}</td><td>${g}</td></tr>`;
+  const sec = (h, b, lg) => `<section${lg ? ' class="lg2"' : ''}><h2>${h}</h2>${b}</section>`, parts = [];
+  sub.slice().sort((a, b) => (b === 'sport') - (a === 'sport')).forEach(k => {
+    let R, rows = '';
+    if (k === 'sport') {
+      R = sportAll(c, sm, s);
+      sems.forEach(x => { const cats = sportCalc(c, x, s).cats, h = CATS.map(q => { const cc = cats[q.id]; return cc.items.length ? tr(q.n, '', cc.mean == null ? '' : fmt(cc.mean), PAL[q.id][0]) + cc.items.map(i => tr(i.d.n, String(i.txt).replace(' 🍕', ''), i.v == null ? '' : fmt(i.v))).join('') : ''; }).join(''); if (h) rows += (sm ? '' : `<tr class="s"><td colspan="3">${x}. Semester</td></tr>`) + h; });
+    } else {
+      R = geoAll(c, sm, s, undefined, k);
+      rows = R.r.items.filter(i => i.g != null).map(i => { const v = (i.e.r || {})[s.id]; return tr(i.e.title, i.e.mode === 'pts' ? `${v}/${i.e.max}` : i.e.mode === 'r4' ? RATE[v - 1] : i.e.mode === 'r5' ? ['++', '+', '○', '−', '−−'][v - 1] : '', fmt(i.g)); }).join('') + (R.r.plus ? tr(R.r.plus === 1 ? '1 Plusaufgabe' : R.r.plus + ' Plusaufgaben', '', '−' + (R.r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')) : '');
+    }
+    parts.push(sec(SN[k], `<div class="eb-nbs">${box('Leistung', R.L)}${box('Mitarbeit', R.M)}${box('Gesamt', R.T, 1)}</div>${rows ? `<table>${rows}</table>` : '<p class="m">Noch keine Leistungen eingetragen.</p>'}`, rows.split('<tr').length > 17));
+  });
+  if (o.ma) sub.forEach(k => {
+    const e = sems.flatMap(x => Object.entries(pmOf(c, k, x, s.id))).sort((a, b) => b[0].localeCompare(a[0])); if (!e.length) return;
+    const n = v => e.filter(x => x[1].v === v).length, nt = o.no ? e.filter(x => x[1].n) : [], mx = 12;
+    parts.push(sec('Mitarbeit ' + SN[k], `<p class="pm"><i class="p">+</i><b>${n('+')}</b> Plus <i class="n">−</i><b>${n('-')}</b> Minus</p>${nt.length ? `<table class="ml">${nt.slice(0, mx).map(([d, x]) => `<tr><td>${dm(d)}</td><td>${x.v === '+' ? '+' : '−'}</td><td>${esc(x.n)}</td></tr>`).join('')}</table>${nt.length > mx ? `<p class="m">und ${nt.length - mx} ältere Einträge</p>` : ''}` : ''}`));
+  });
+  if (o.att && own) sub.forEach(k => {
+    const [f, t] = periodOf(c, sm ? 'sem' + sm : 'year'), a = attCounts(c, k, f, t); if (!a.days.length) return;
+    const l = STATUS[k].map(([q, n]) => [q, n, a.res[s.id][q]]).filter(x => x[2]);
+    parts.push(sec('Anwesenheit ' + SN[k], `<div class="eb-at">${l.map(x => `<i style="flex:${x[2]};background:${EB_AC[x[0]]}"></i>`).join('')}</div><p class="lg">${l.map(x => `<span><i style="background:${EB_AC[x[0]]}"></i>${x[2]} ${x[1]}</span>`).join('')}</p>`));
+  });
+  if (o.ew && sub.includes('sport')) {
+    const L = ewLinks(c, s), all = ewDiscs().map(d => [d, ewData(c, [L], d)]).filter(x => x[1].length > 1), q = all.find(x => x[0].id === o.ewd) || (o.ewd ? null : all.sort((a, b) => b[1].length - a[1].length)[0]);
+    if (q) parts.push(sec(`Entwicklung: ${esc(q[0].n)}${ewU(q[0]) ? ` (${esc(ewU(q[0]))})` : ''}`, ewChart(q[0], q[1], 330, 170)));
+  }
+  if (priv && s.note) parts.push(sec('Notiz', `<p class="nt">${esc(s.note)}</p>`));
+  const y = c.year || curSY(), t = todayStr();
+  return `<div class="eb-a4"><div class="eb-in"><header><div><h1>${esc(s.n)}</h1><p>${esc(s.k || c.name)} · ${sm ? sm + '. Semester' : 'Schuljahr'} ${esc(y)}</p></div><p>Elternsprechtag<br>Stand ${fmtDate(t)}</p></header><div class="eb-co">${parts.join('') || '<p class="m">Nichts ausgewählt.</p>'}</div>${o.ln ? `<section class="eb-ln"><h2>Für das Gespräch</h2>${'<div></div>'.repeat(5)}</section>` : ''}</div></div>`;
+}
+// Inhalt so weit verkleinern, dass jede Person auf genau eine Seite passt
+function ebFit(root) {
+  root.querySelectorAll('.eb-in').forEach(e => { for (let z = 1; z > 0.44; z -= 0.04) { e.style.width = (718 / z).toFixed(1) + 'px'; e.style.transform = z === 1 ? '' : `scale(${z.toFixed(2)})`; if (e.offsetHeight * z <= 1038) break; } });
+}
+const ebWho = (c, who) => (who === 'k' ? c.st.filter(s => !(ui.ebNo || []).includes(s.id)) : [stud(c, who)].filter(Boolean));
+function Eb(c, who) {
+  const s = who === 'k' ? null : stud(c, who); if (who !== 'k' && !s) return ShowList(c);
+  if (ui.ebW !== c.id + who) { ui.ebW = c.id + who; ui.ebPriv = 0; ui.ebNo = []; }
+  const o = ebOpt(), W = ebWho(c, who), ew = ebEwList(c, s ? [s] : c.st), sm = sem(), own = !s || c.st.includes(s);
+  const sw = (k, t, on, sub) => `<button class="xswt" role="switch" aria-checked="${!!on}" ${A('ebT', k)}><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><i class="${on ? 'on' : ''}"></i></button>`;
+  return `${topBar(s ? 'Elternblatt' : 'Elternblätter', (s ? s.n + ' · ' : '') + c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), s ? `c/${c.id}/show/${who}` : `c/${c.id}/ue`, true)}<main>${semBar()}
+    <h3>Was soll drauf?</h3><div class="card">${ALLS.filter(k => has(c, k)).map(k => sw('s:' + k, 'Noten ' + SN[k], !o.off.includes(k))).join('')}${sw('ma', 'Mitarbeit', o.ma, 'Anzahl Plus und Minus')}${o.ma ? sw('no', 'Notizen zur Mitarbeit', o.no, o.no ? 'stehen wörtlich am Blatt' : 'nur die Anzahl steht am Blatt') : ''}${own ? sw('att', 'Anwesenheit', o.att) : ''}${ew.length ? sw('ew', 'Entwicklung', o.ew) + (o.ew ? `<label class="xsel"><select id="ebewd" aria-label="Übung für die Entwicklung"><option value="">Übung mit den meisten Schuljahren</option>${ew.map(d => `<option value="${d.id}" ${o.ewd === d.id ? 'selected' : ''}>${esc(d.n)}</option>`).join('')}</select></label>` : '') : ''}${sw('priv', 'Meine private Notiz', ui.ebPriv, 'normalerweise aus, damit sie privat bleibt')}${sw('ln', 'Leere Zeilen für das Gespräch', o.ln)}</div>
+    ${ew.length || !has(c, 'sport') ? '' : '<p class="muted small xq">Die Entwicklung kommt dazu, sobald es Werte aus zwei Schuljahren gibt.</p>'}
+    <button class="btn" ${A('nav', `c/${c.id}/ebv/${who}`)} ${W.length ? '' : 'disabled'}>${s ? 'Blatt ansehen' : `${W.length} ${W.length === 1 ? 'Blatt' : 'Blätter'} ansehen`}</button><button class="btn sec" ${A('ebPrint', who)} ${W.length ? '' : 'disabled'}>Drucken oder als PDF speichern</button>
+    ${s ? '' : `<h3>Für wen?</h3><div class="row"><button class="btn sec" ${A('ebAll', 1)}>Alle</button><button class="btn sec" ${A('ebAll', 0)}>Keiner</button></div><div class="card">${c.st.map(x => { const on = W.includes(x); return `<button class="arow ${on ? 'on' : ''}" aria-pressed="${on}" ${A('ebSel', x.id)}><span>${esc(x.n)}</span><b>${on ? '✓' : ''}</b></button>`; }).join('')}</div>`}</main>`;
+}
+function EbView(c, who) {
+  const W = ebWho(c, who), o = ebOpt();
+  setTimeout(() => { const r = document.querySelector('.ebv'); if (!r) return; ebFit(r); const z = r.clientWidth / 794; r.querySelectorAll('.eb-pg').forEach(p => { p.style.height = 1123 * z + 'px'; p.firstElementChild.style.transform = `scale(${z})`; }); }, 0);
+  return `${topBar(W.length === 1 ? 'Elternblatt' : 'Elternblätter', c.name + (W.length > 1 ? ` · ${W.length} Seiten` : ''), `c/${c.id}/eb/${who}`, true)}<main><button class="btn" ${A('ebPrint', who)}>Drucken oder als PDF speichern</button><div class="ebv">${W.map(s => `<div class="eb-pg">${ebSheet(c, s, sem(), o, ui.ebPriv)}</div>`).join('')}</div></main>`;
+}
+Object.assign(actions, {
+  ebT: k => { if (k === 'priv') { ui.ebPriv = ui.ebPriv ? 0 : 1; return render(); } const o = ebOpt(); if (k.startsWith('s:')) { const x = k.slice(2); o.off = o.off.includes(x) ? o.off.filter(y => y !== x) : o.off.concat(x); } else o[k] = o[k] ? 0 : 1; db.cfg.eb = o; save(); render(); },
+  ebAll: v => { ui.ebNo = v ? [] : curClass().st.map(s => s.id); render(); },
+  ebSel: id => { const n = ui.ebNo || []; ui.ebNo = n.includes(id) ? n.filter(x => x !== id) : n.concat(id); render(); },
+  ebPrint: who => {
+    const c = curClass(), W = ebWho(c, who); if (!W.length) return; const o = ebOpt(), t = document.createElement('div'); t.className = 'eb-ms';
+    t.innerHTML = W.map(s => ebSheet(c, s, sem(), o, ui.ebPriv)).join(''); document.body.appendChild(t); ebFit(t); const h = t.innerHTML; t.remove();
+    const ti = document.title; document.title = W.length === 1 ? 'Elternblatt ' + W[0].n : 'Elternblätter ' + c.name; window.addEventListener('afterprint', () => { document.title = ti; }, { once: true }); wkPrint(h, false);
+  }
+});
+document.addEventListener('change', e => { if (e.target.id === 'ebewd') { const o = ebOpt(); o.ewd = e.target.value; db.cfg.eb = o; save(); } });
+// Testbeschreibung: aufgeklappt bleibt sie bei dieser Übung, bis man sie schließt oder die Übung wechselt
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.desc')) ui.dOpen = d.open ? d.dataset.d : ui.dOpen === d.dataset.d ? null : ui.dOpen; }, true);
+['befSave', 'swNext', 'swFin'].forEach(k => LOCKED.add(k));
