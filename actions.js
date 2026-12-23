@@ -80,6 +80,7 @@ const actions = {
     overlay(`<h2>Menü</h2>${it.map(([l, a, p]) => `<button class="btn sec" ${A(a, p)}>${l}</button>`).join('')}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); });
   },
   editDesc: id => { const d = discOf(id); openFormSheet(`<h2>Testbeschreibung</h2><p class="muted small">${esc(d.n)}: kurz beschreiben, wie der Test durchgeführt wird. Leer lassen und OK löscht die Beschreibung.</p><textarea name="t" rows="8">${esc(descOf(d))}</textarea>`, v => { db.desc = db.desc || {}; const t = v('t').trim(); if (t) db.desc[id] = t; else delete db.desc[id]; save(); render(); }); },
+  ceSemi: v => { ui.form.semi = !!+v; render(); },
   ceTab: ({ v }) => { ui.ce = v; render(); },
   unlock: id => { const c = cls(id); c.unlocked = !c.unlocked; save(); toast(c.unlocked ? 'Zur Bearbeitung freigegeben' : 'Wieder gesperrt (nur Ansicht)'); render(); },
   bdays: () => {
@@ -172,6 +173,20 @@ const actions = {
     });
   },
   examSet: ({ e, s, v }) => { const c = curClass(), ex = G(c).ex.find(x => x.id === e); ex.r = ex.r || {}; if (String(ex.r[s]) === String(v)) { delete ex.r[s]; unstamp(c, ex.sem, s, 'ex_' + e); } else { ex.r[s] = v; stamp(c, ex.sem, s, 'ex_' + e); } save(); render(); },
+  // Zeugnisnote eintragen: antippen speichert mit dem heutigen Datum, die blaue Note nochmals antippen löscht sie
+  znOpen: ({ k, p, s }) => {
+    const c = curClass(), st = stud(c, s), r = k === 'sport' ? sportAll(c, p, st) : geoAll(c, p, st, undefined, k), [a, b] = getSplit(c, k), z = znOf(c, k, p, s);
+    const v = r.T != null ? r.T : r.L, pre = v == null || half(v) ? 0 : Math.round(num(fmt(v))), nm = znName(c, p) + (c.semi ? ': Note ' : ' ') + SN[k], other = znAll(c).find(x => x !== p), oz = znOf(c, k, other, s);
+    const bx = (x, l, g) => `<div class="${g ? 'g' : ''}"><b>${fmt(x)}</b><span>${l}</span></div>`;
+    overlay(`<div><div class="sub">${esc(nm)}</div><h2>${esc(st.n)}</h2></div><div class="znb">${bx(v, r.T == null && r.L != null ? 'Vorschlag (nur Leistung)' : 'Vorschlag', 1)}${bx(r.L, `Leistung ${a} %`)}${bx(r.M, `Mitarbeit ${b} %`)}</div>
+      <div class="znk">${[1, 2, 3, 4, 5].map(i => `<button data-zn="${i}" aria-pressed="${!!z && z.n === i}" class="${z ? (z.n === i ? 'on' : '') : pre === i ? 'vs' : ''}">${i}</button>`).join('')}</div>
+      <p>${z ? `Eingetragen am <b>${znDate(z.d)}</b>. Nochmals antippen löscht die Note.` : v != null && half(v) ? 'Der Vorschlag liegt genau auf ,5: bitte selbst entscheiden.' : pre ? 'Noch keine Note eingetragen. Gestrichelt ist der Vorschlag.' : 'Noch keine Note eingetragen.'}${oz ? `<br>${znName(c, other)}: <b>${oz.n}</b> (${znDate(oz.d)})` : ''}</p><button class="btn sec" data-zn="0">Schließen</button>`,
+    (e, ov) => {
+      const t = e.target.closest('[data-zn]'); if (!t) return; const n = +t.dataset.zn; ov.remove(); if (!n) return;
+      const put = () => { c.zn = c.zn || {}; const q = c.zn[k] = c.zn[k] || {}, m = q[p] = q[p] || {}; if (z && z.n === n) delete m[s]; else m[s] = { n, d: todayStr() }; save(); ueKeep(render); };
+      if (z && z.n === n) undoable('Note gelöscht', put); else put();
+    });
+  },
   maEnter: ({ s, subj }) => {
     const c = curClass(), sm = sem() || 1, st = stud(c, s); const m = isG(subj) ? G(c, subj).ma : (c.spma = c.spma || { 1: {}, 2: {} }); m[sm] = m[sm] || {};
     const [p, mi] = pmCount(pmOf(c, subj, sm, s));
@@ -223,7 +238,7 @@ const actions = {
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
   ueSex: ({ v }) => { ui.ue.sex = v; ueKeep(render); },
   ueExp: (k, el) => { ui.ue.exp = ui.ue.exp === k ? null : k; ueKeep(render, el); },
-  showToggle: k => { ui.show.open[k] = !ui.show.open[k]; render(); },
+  showTab: ({ k, t }) => { const y = window.scrollY; (ui.show.tab = ui.show.tab || {})[k] = t; render(); window.scrollTo(0, y); },
   wzSex: v => { ui.wz.sex = v; render(); },
   wzCat: ({ v }) => { ui.wz.cat = v; ui.wz.disc = null; render(); },
   wzDisc: ({ v }) => { ui.wz.disc = v; render(); },
@@ -269,8 +284,8 @@ const actions = {
   pasteList: () => openFormSheet(`<h2>Namen einfügen</h2><p class="muted small">Eine Person pro Zeile. Optional mit Semikolon oder Tab: Name; M/W; Geburtsdatum.</p><textarea name="t" rows="10"></textarea>`, v => { addParsed(v('t').split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.includes(';') ? l.split(';') : [l])); }),
   saveClass: () => {
     const f = ui.form; f.st = f.st.filter(s => s.n.trim()); if (!f.name.trim()) return toast('Bitte Klassennamen eingeben'); if (!f.subj.length) return toast('Bitte mindestens ein Fach wählen');
-    if (f.id) { const c = cls(f.id); Object.assign(c, { name: f.name.trim(), jg: +f.jg, year: f.year, kv: !!f.kv, st: f.st, subj: f.subj }); }
-    else db.classes.push({ id: uid(), name: f.name.trim(), jg: +f.jg, year: f.year, kv: !!f.kv, subj: f.subj, st: f.st, arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
+    if (f.id) { const c = cls(f.id); Object.assign(c, { name: f.name.trim(), jg: +f.jg, year: f.year, kv: !!f.kv, semi: !!f.semi, st: f.st, subj: f.subj }); }
+    else db.classes.push({ id: uid(), name: f.name.trim(), jg: +f.jg, year: f.year, kv: !!f.kv, semi: !!f.semi, subj: f.subj, st: f.st, arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
     const id = f.id || db.classes[db.classes.length - 1].id; db.ui.sy = f.year; ui.form = null; save(); nav('c/' + id);
   },
   saveClassSet: id => {
@@ -281,14 +296,14 @@ const actions = {
   newYear: id => {
     const c = cls(id); if (!confirm(`Neue Klasse mit der Schülerliste von ${c.name} anlegen? Die bisherige Klasse wird archiviert und bleibt mit allen Noten erhalten.`)) return;
     const m = (c.year || '').match(/(\d{4})\/(\d{2})/); const y = m ? `${+m[1] + 1}/${String(+m[2] + 1).padStart(2, '0')}` : '';
-    db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: y, subj: subjs(c).slice(), st: c.st.map(s => ({ id: uid(), n: s.n, s: s.s, b: s.b })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
+    db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: y, semi: !!c.semi, subj: subjs(c).slice(), st: c.st.map(s => ({ id: uid(), n: s.n, s: s.s, b: s.b })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } } });
     c.arch = true; db.ui.sy = y || db.ui.sy; save(); nav('');
   },
   carryOver: () => {
     const sy = selSY(), l = carryList(sy); if (!l.length) return;
     if (!confirm(`Aus dem Vorjahr übernehmen: ${l.map(c => c.name).join(', ')}?\nNur Schülerdaten (Name, M/W, Geburtstag) und Fächer werden übernommen – keine Noten, Werte oder Anwesenheiten. Die Jahrgangsstufe wird um 1 erhöht.`)) return;
     undoable(l.length + ' Klasse(n) übernommen', () => {
-      l.forEach(c => db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: sy, kv: !!c.kv, subj: subjs(c).slice(), st: c.st.map(s => ({ id: uid(), n: s.n, s: s.s, b: s.b })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } }, from: c.id }));
+      l.forEach(c => db.classes.push({ id: uid(), name: c.name, jg: Math.min(8, c.jg + 1), year: sy, kv: !!c.kv, semi: !!c.semi, subj: subjs(c).slice(), st: c.st.map(s => ({ id: uid(), n: s.n, s: s.s, b: s.b })), arch: false, att: {}, sp: {}, spma: { 1: {}, 2: {} }, geo: { ex: [], ma: { 1: {}, 2: {} } }, from: c.id }));
       save(); render();
     });
   },
@@ -315,7 +330,7 @@ const actions = {
 const curClass = () => cls(location.hash.split('/')[2]);
 
 function openRestore() { const ov = overlay('<h2>Sicherung einspielen</h2><button class="btn" data-a="restoreFile">Aus Datei (Excel)</button><button class="btn sec" data-a="restoreText">Aus Text einfügen</button>', (e, o) => { if (e.target.closest('[data-a]')) setTimeout(() => o.remove(), 0); }); }
-const LOCKED = new Set(['cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'attEdit', 'rate', 'turTick', 'turMark', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'maPm', 'maEdit', 'maAdd', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
+const LOCKED = new Set(['znOpen', 'cpStart', 'cpFin', 'attTap', 'attDone', 'openRange', 'delRange', 'sportEnter', 'attEdit', 'rate', 'turTick', 'turMark', 'swTick', 'newExam', 'editExam', 'delExam', 'examPts', 'examSet', 'maEnter', 'maPm', 'maEdit', 'maAdd', 'sex', 'rmSt', 'addSt', 'saveClass', 'saveClassSet', 'pasteList']);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.closest('.ov [data-k]')) return;
   const f = actions[el.dataset.a]; if (!f) return;
@@ -529,12 +544,19 @@ const numOrRaw = v => (v != null && /^[\d.,]+$/.test(String(v).trim()) ? num(v) 
 let _pre = '';
 function buildClassSheets(wb, c, pre) {
   _pre = pre || '';
-  const sm = sem(), lab = sm ? sm + '. Semester' : 'Jahr', sp1 = sm || 1, sp = S(c, sp1);
-  const head = t => `${t} · ${c.name} · ${c.year || ''} · ${lab}`;
+  const sm = sem(), lab = sm ? sm + '. Semester' : 'Jahr';
+  const head = (t, x) => `${t} · ${c.name} · ${c.year || ''} · ${x ? x + '. Semester' : lab}`;
+  // Eingetragene Noten mit Datum als letzte Spalten
+  const znHd = znAll(c).flatMap(p => [c.semi ? `Note ${p}. Semester` : znName(c, p), 'eingetragen am']), znRw = (k, s) => znAll(c).flatMap(p => { const z = znOf(c, k, p, s.id); return z ? [z.n, znDate(z.d)] : ['', '']; });
+  // Semestrierte Klasse ohne gewähltes Semester (Sicherung): je Semester ein Blatt statt „Jahr“
+  const parts = c.semi && !sm ? [1, 2] : [sm], tg = x => (x === sm ? '' : ` ${x}. Sem`);
   if (has(c, 'sport')) {
-    mkSheet(wb, { name: 'Sport Gesamt', title: head('Sport – Gesamtübersicht'), headers: ['Name', 'M/W', ...CATS.map(k => k.n), 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'],
-      grade: [2, 3, 4, 6, 7, 8, 9, 10, 11], widths: [26, 7, 13, 14, 13, 16, 12, 13, 12, 12, 16],
-      rows: c.st.map(s => { const r = sportAll(c, sm, s), cats = sm ? r.r.cats : sportCalc(c, 1, s).cats; return [s.n, s.s, ...CATS.map(k => k.id === 'sw' ? (cats.sw.items[0] ? cats.sw.items[0].txt : '') : (cats[k.id].mean == null ? '' : r1(cats[k.id].mean))), r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
+    parts.forEach(sm => mkSheet(wb, { name: 'Sport Gesamt' + tg(sm), title: head('Sport – Gesamtübersicht', sm), headers: ['Name', 'M/W', ...CATS.map(k => k.n), 'Leistung', 'Mitarbeit', 'Gesamtvorschlag', ...znHd],
+      grade: [2, 3, 4, 6, 7, 8, 9, 10, 11], widths: [26, 7, 13, 14, 13, 16, 12, 13, 12, 12, 16, 14, 14, 14, 14],
+      rows: c.st.map(s => { const r = sportAll(c, sm, s), cats = sportCats(c, sm, s); return [s.n, s.s, ...CATS.map(k => k.id === 'sw' ? cats.sw.txt : (cats[k.id].mean == null ? '' : r1(cats[k.id].mean))), r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T), ...znRw('sport', s)]; }) }));
+    // Einzelne Übungen: bei „Jahr“ ein Blatt je Semester, damit jeder Wert des Schuljahres enthalten ist
+    (sm ? [sm] : [1, 2]).forEach(sp1 => {
+    const sp = S(c, sp1), tag = sm ? '' : ` ${sp1}. Sem`;
     const cols = []; DISCS.filter(d => !isNA(d, c.jg)).forEach(d => {
       const rc = s => { const r = (sp.rate[s.id] || {})[d.id]; const tx = rTx(d, c.jg, s.s, r); return [tx, tx ? r1(rGr(d, r)) : '']; };
       let labels, cells;
@@ -549,16 +571,17 @@ function buildClassSheets(wb, c, pre) {
     const groups = [], headers = ['Name', 'M/W'], gradeIdx = []; let pos = 2;
     CATS.forEach(k => { const cs = cols.filter(x => x.k === k.id); const n = cs.reduce((a, x) => a + x.labels.length, 0); if (!n) return; groups.push([k.n, n]); cs.forEach(x => x.labels.forEach(l => { if (l === 'Note') gradeIdx.push(pos); headers.push(l === 'Note' ? 'Note' : l); pos++; })); });
     groups.unshift(['', 2]);
-    mkSheet(wb, { name: 'Sport Einzelwerte', title: head('Sport – alle Disziplinen (gelb = Pizza-Wertung)'), groups, headers, grade: gradeIdx,
+    mkSheet(wb, { name: sm ? 'Sport Einzelwerte' : 'Einzelwerte' + tag, title: head('Sport – alle Disziplinen (gelb = Pizza-Wertung)', sp1), groups, headers, grade: gradeIdx,
       rows: c.st.map(s => [s.n, s.s, ...CATS.flatMap(k => cols.filter(x => x.k === k.id).flatMap(x => x.cells(s)))]) });
-    if (c.mt && c.mt.length) mkSheet(wb, { name: 'Mittester', title: head('Sport – Mittester:innen (nicht in der Klasse)'), groups: [['', 4], ...groups.slice(1)], headers: ['Name', 'M/W', 'Klasse', 'Geb.datum', ...headers.slice(2)], grade: gradeIdx.map(i => i + 2),
+    if (c.mt && c.mt.length) mkSheet(wb, { name: 'Mittester' + tag, title: head('Sport – Mittester:innen (nicht in der Klasse)', sp1), groups: [['', 4], ...groups.slice(1)], headers: ['Name', 'M/W', 'Klasse', 'Geb.datum', ...headers.slice(2)], grade: gradeIdx.map(i => i + 2),
       rows: c.mt.map(s => [s.n, s.s, s.k || '', s.b ? fmtDate(s.b) : '', ...CATS.flatMap(k => cols.filter(x => x.k === k.id).flatMap(x => x.cells(s)))]) });
+    });
   }
-  GK.filter(k => has(c, k)).forEach(k => {
+  GK.filter(k => has(c, k)).forEach(k => parts.forEach(sm => {
     const ex = G(c, k).ex.filter(e => e.type !== 'plus' && (!sm || e.sem === sm)); const gi = []; ex.forEach((e, i) => gi.push(2 + 2 * i + 1)); const base = 2 + ex.length * 2; gi.push(base + 1, base + 2, base + 3);
-    mkSheet(wb, { name: SN[k], title: head(SN[k]), headers: ['Name', 'M/W', ...ex.flatMap(e => [e.title + (e.mode === 'pts' ? ' (Punkte)' : ''), 'Note']), 'Plusaufgaben', 'Leistung', 'Mitarbeit', 'Gesamtvorschlag'], grade: gi,
-      rows: c.st.map(s => { const r = geoAll(c, sm, s, undefined, k); return [s.n, s.s, ...ex.flatMap(e => { const v = (e.r || {})[s.id]; const g = examGrade(e, s.id); return [e.mode === 'pts' ? numOrRaw(v) : (v != null ? ({ r4: RATE[v - 1], r5: ['++', '+', '○', '−', '−−'][v - 1], grade: v }[e.mode] ?? '') : ''), g == null ? '' : r1(g)]; }), r.r.plus, r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T)]; }) });
-  });
+    mkSheet(wb, { name: SN[k] + tg(sm), title: head(SN[k], sm), headers: ['Name', 'M/W', ...ex.flatMap(e => [e.title + (e.mode === 'pts' ? ' (Punkte)' : ''), 'Note']), 'Plusaufgaben', 'Leistung', 'Mitarbeit', 'Gesamtvorschlag', ...znHd], grade: gi,
+      rows: c.st.map(s => { const r = geoAll(c, sm, s, undefined, k); return [s.n, s.s, ...ex.flatMap(e => { const v = (e.r || {})[s.id]; const g = examGrade(e, s.id); return [e.mode === 'pts' ? numOrRaw(v) : (v != null ? ({ r4: RATE[v - 1], r5: ['++', '+', '○', '−', '−−'][v - 1], grade: v }[e.mode] ?? '') : ''), g == null ? '' : r1(g)]; }), r.r.plus, r.L == null ? '' : r1(r.L), r.M == null ? '' : r1(r.M), r.T == null ? '' : r1(r.T), ...znRw(k, s)]; }) });
+  }));
   const [y0, y1] = schoolYearRange(c), subs = subjs(c), acs = {}; subs.forEach(sb => { acs[sb] = attCounts(c, sb, y0, y1); });
   const aCols = []; subs.forEach(sb => STATUS[sb].forEach(([k, l]) => aCols.push([sb, k, SN[sb] + ': ' + l])));
   const hrs = sb => acs[sb].days.length;
@@ -1771,14 +1794,145 @@ function Entw(c, who, did) {
   const L = ewDiscs().map(x => [x, ewData(c, links, x)]).filter(x => x[1].length), two = L.some(x => x[1].length > 1);
   const row = ([x, P]) => { const u = ewU(x), a = P[0], z = P[P.length - 1], df = P.length > 1 && ewDiff(x, P); return `<button class="xen" ${A('nav', base + '/' + x.id)}><span>${esc(x.n)}<small>${O}${df ? `${ewFmt(x, a.x)} → ` : ''}<b>${ewFmt(x, z.x)} ${esc(u)}</b></small></span>${df ? `${ewMini(x, P)}<em class="${df.up > 0 ? 'g' : ''}">${df.t}<small>${df.w}</small></em>` : `<em class="e">${ewKl(z)}<small>1 Schuljahr</small></em>`}</button>`; };
   return `${head}<main>${fil}<p class="muted small xq">${two ? `${s ? 'Bester Wert' : 'Durchschnitt'} pro Schuljahr. Kurve nach oben heißt immer: besser geworden. Antippen öffnet die Übung.` : L.length ? 'Bisher gibt es nur Werte aus einem Schuljahr. Die Kurven entstehen ab dem zweiten.' : 'Noch keine Werte eingetragen.'}</p>
-    ${CATS.map(k => { const l = L.filter(x => x[0].k === k.id); return l.length ? `<h3>${k.n}</h3><div class="card">${l.map(row).join('')}</div>` : ''; }).join('')}</main>`;
+    ${CATS.map(k => { const l = L.filter(x => x[0].k === k.id); return l.length ? `<h3 class="xeh" style="background:${PAL[k.id][0]}">${k.n}</h3><div class="card xec">${l.map(row).join('')}</div>` : ''; }).join('')}</main>`;
 }
 Object.assign(actions, { ewSex: ({ v }) => { ui.ewSex = v; render(); } });
 
-/* ---------- Elternblatt: eine A4-Seite je Person ---------- */
+/* ---------- Datenblatt: eine A4-Seite je Person ---------- */
 const EB_AC = { ok: '#2f7d4a', fehlt: '#c27a2a', bef: '#5b6fb0', vk: '#8a94a0', kg: '#a24f9c' };
 const ebOpt = () => Object.assign({ ma: 1, no: 0, att: 1, ew: 1, ewd: '', ln: 1, off: [] }, db.cfg.eb);
 const ebEwList = (c, L) => { const links = L.map(s => ewLinks(c, s)); return has(c, 'sport') ? ewDiscs().filter(d => links.some(l => ewData(c, [l], d).length > 1)) : []; };
+/* ---------- Klug-und-Fit-Blatt: Einzelblatt, Netz und Gesamtansicht der Klasse ---------- */
+// Punkte 1 bis 5 wie bei Klug & Fit (3 = Durchschnitt, 5 = das Beste). Grenzen der Tabelle in data.js = M+1s, M+0,5s, M−0,5s, M−1s
+const KFT = [['kf_20', 'Schnelligkeit', 1], ['kf_sw', 'Sprungkraft', 0], ['kf_kz', 'Kraft', 0], ['kf_bum', 'Koordination', 1], ['kf_lauf', 'Ausdauer', 0]].map(([id, f, dec]) => { const d = discOf(id); return { id, d, n: d.n, f, u: d.u, dec }; });
+const KFL = [['fleißig üben!', '#c43d34', '#f8dedb'], ['bitte üben!', '#e0812b', '#fce8d3'], ['passabel', '#d9b100', '#fbf2c4'], ['gut', '#86b03c', '#e8f2d3'], ['super', '#2f8a4d', '#d3ecd9']];
+const KFN = '#14539a', KFI = '#16202b', KFM = '#52606e';
+const kfOpt = () => Object.assign({ art: 'a', bd: 1, k: 1, y: 1, net: 0, ln: 0, gp: 1, gm: 1, gy: 1 }, db.cfg.kfb);
+const kfArt = (c, who) => { const a = has(c, 'sport') ? kfOpt().art : 'a'; return a === 'g' && who !== 'k' ? 'k' : a; };
+const kfSx = s => (s.s === 'W' ? 'W' : 'M');
+const kfCut = (id, sx, jg) => { const t = discOf(id).t[sx]; let j = jg; while (j > 1 && !t[j]) j--; return t[j].map(Number); };
+const kfPts = (id, sx, jg, v) => { const c = kfCut(id, sx, jg), lo = c[0] < c[3], M = (c[1] + c[2]) / 2, z = (lo ? M - v : v - M) / Math.abs(c[2] - c[1]); return Math.max(1, Math.min(5, z > 0.5 ? 2.5 + 2 * z : z < -0.5 ? 3.5 + 2 * z : 3 + z)); };
+const kfLv = q => { const p = Math.round(q * 10) / 10; return KFL[p < 1.5 ? 0 : p < 2.5 ? 1 : p < 3.5 ? 2 : p < 4.5 ? 3 : 4]; };
+const kfDe = (v, n = 1) => (v == null ? '–' : v.toFixed(n).replace('.', ','));
+const kfV = (t, v) => (v == null ? '–' : t.dec && Math.abs(v * 10 - Math.round(v * 10)) > 1e-6 ? kfDe(v, 2) : t.dec || Number.isInteger(v) ? kfDe(v, t.dec) : kfDe(v));
+const kfKg = v => kfDe(v).replace(',0', '');
+const kfSd = a => { a = a.filter(x => x != null); if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((p, x) => p + (x - m) ** 2, 0) / (a.length - 1)); };
+const kfMix = c => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.55 + 255 * 0.45).toString(16).padStart(2, '0')).join('');
+const kfTx = (X, Y, s, o = {}) => `<text x="${X}" y="${Y}" text-anchor="${o.a || 'middle'}" font-size="${o.s || 12}" font-weight="${o.w || 400}" fill="${o.f || KFM}">${s}</text>`;
+const kfPX = (p, W) => (p - 0.5) / 5 * W;
+const kfZones = (W, h) => KFL.map((l, i) => `<rect x="${i * W / 5 + (i ? 1 : 0)}" y="0" width="${W / 5 - (i && i < 4 ? 2 : 1)}" height="${h}" fill="${l[2]}"/>`).join('');
+const kfBar = (p, W, Y, h, old) => `<path d="M0 ${Y}H${kfPX(p, W) - 4}q4 0 4 4V${Y + h - 4}q0 4 -4 4H0Z" fill="${old ? kfMix(kfLv(p)[1]) : kfLv(p)[1]}"/>`;
+const kfScale = W => `<svg width="${W}" height="34">${KFL.map((l, i) => kfTx((i + 0.5) * W / 5, 13, l[0], { s: W < 380 ? 10.5 : 12, w: 600, f: KFI }) + kfTx((i + 0.5) * W / 5, 29, i + 1)).join('')}</svg>`;
+const kfPill = p => (p == null ? '–' : `<b class="kf-pill" style="background:${kfLv(p)[2]}">${kfDe(p)}</b>`);
+const kfLvl = () => `<div class="kf-lvl">${KFL.map((l, i) => `<span><i style="background:${l[1]}"></i>${i + 1} ${l[0]}</span>`).join('')}</div>`;
+// BMI-Grenzen im Alter a (P10, P90, P97)
+const kfRef = (sx, age) => { const R = BMI_REF[sx], a = Math.min(17, Math.max(10, age)), l = Math.floor(a), h = Math.min(17, l + 1); return R[l].slice(0, 3).map((v, i) => v + (R[h][i] - v) * (a - l)); };
+// Werte einer Person in einem Schuljahr: v Messwerte, p Punkte, lk Mittelwert der Punkte, bm Größe/Gewicht/BMI
+function kfYear(L, sems) {
+  const { c, s } = L, sx = kfSx(s), v = KFT.map(t => { const b = rawBest(t.d, sems.flatMap(m => (S(c, m).res[s.id] || {})[t.id] || [])); return b == null ? null : num(b); });
+  const p = v.map((x, i) => (x == null ? null : kfPts(KFT[i].id, sx, c.jg, x))), o = sems.slice().reverse().map(m => S(c, m).bmi[s.id]).find(q => bmiOf(q) != null), y = syStart(c.year || curSY());
+  return { y, jg: c.jg, v, p, lk: mean(p), bm: o ? { h: num(o.h), w: num(o.w), b: bmiOf(o), ref: kfRef(sx, ageOf(c, s, y === syStart(curSY()) ? undefined : `${y + 1}-01-15`)) } : null };
+}
+const kfNow = (c, s, sm) => kfYear({ c, s }, sm ? [sm] : [1, 2]);
+const kfAny = Y => Y.lk != null || !!Y.bm;
+// Frühere Schuljahre mit Werten, das jüngste zuerst; l = Beschriftung (bei wiederholter Klasse mit Schuljahr)
+function kfOld(c, s, bd) {
+  const a = ewLinks(c, s).slice(0, -1).map(L => kfYear(L, [1, 2])).filter(Y => Y.lk != null || (bd && Y.bm)).reverse();
+  a.forEach(Y => { Y.l = Y.jg + '. Klasse' + (Y.jg === c.jg || a.some(Z => Z !== Y && Z.jg === Y.jg) ? ` ${String(Y.y).slice(2)}/${String(Y.y + 1).slice(2)}` : ''); }); return a;
+}
+// Durchschnitt der Klasse je Test, erst ab drei Personen, damit niemand erkennbar ist
+function kfAvg(c, sm) { const Y = c.st.map(s => kfNow(c, s, sm)), m = a => { a = a.filter(x => x != null); return a.length > 2 ? mean(a) : null; }; return { p: KFT.map((_, i) => m(Y.map(y => y.p[i]))), lk: m(Y.map(y => y.lk)) }; }
+const kfHead = (h, sub, r) => `<header><div><h1>${esc(h)}</h1><p>${esc(sub)}</p></div><div class="kf-hr"><span class="kf-ki">Klug und Fit</span><p>${r}</p></div></header>`;
+const kfPage = (h, b, f) => `<div class="eb-a4"><div class="eb-in kf-in">${h}${b}${f ? `<footer>${f}</footer>` : ''}</div></div>`;
+const kfLines = n => `<section class="eb-ln"><h2>Für das Gespräch</h2>${'<div></div>'.repeat(n)}</section>`;
+const kfLegBar = (l, m) => `<span><svg width="26" height="${m ? 9 : 14}">${['#e0812b', '#d9b100', '#86b03c'].map((q, i) => `<rect x="${i * 9}" width="${i === 2 ? 8 : 9}" height="${m ? 9 : 14}" fill="${m ? kfMix(q) : q}"/>`).join('')}</svg>${l}</span>`;
+const kfLegK = `<span><svg width="6" height="18"><rect x="1" width="3.5" height="18" fill="${KFN}"/></svg>Durchschnitt der Klasse</span>`;
+function kfRow(t, i, N, O, k, sx, jg, hasK, many) {
+  const W = hasK ? 352 : 385, no = O.length, bh = no ? (many ? 17 : 20) : 22, y0 = no ? (many ? 3 : 4) : 7, pp = many ? 11.3 : 17, TH = no ? (many ? 26 : 34) + no * pp : 36, c = kfCut(t.id, sx, jg).reverse();
+  let q = kfZones(W, TH), j = 0; if (N.p[i] != null) q += kfBar(N.p[i], W, y0, bh); else q += kfTx(5, y0 + bh / 2 + 4, 'Heuer kein Wert', { a: 'start', s: 11 });
+  O.forEach(Y => { if (Y.p[i] == null) return; const y = (many ? 23 : 30) + j++ * pp; q += kfBar(Y.p[i], W, y, many ? 10.2 : 11, 1) + kfTx(5, y + (many ? 8.7 : 9.3), `${Y.l}: ${kfV(t, Y.v[i])}`, { a: 'start', s: many ? 9.5 : 10, w: 600, f: KFI }); });
+  if (k != null) { const x = kfPX(k, W), h = no ? (many ? 22 : 28) : 36; q += `<rect x="${x - 2.5}" y="0" width="5" height="${h}" fill="#fff"/><rect x="${x - 1.75}" y="0" width="3.5" height="${h}" fill="${KFN}"/>`; }
+  q += c.map((v, n) => kfTx((n + 1) * W / 5, TH + 13, kfDe(v, t.dec), { s: 11 })).join('');
+  const l = N.p[i] == null ? null : kfLv(N.p[i]);
+  return `<div class="kf-r"><div class="kf-nm"><b>${t.n}</b><small>${t.f}</small></div><div class="kf-va"><b>${kfV(t, N.v[i])}</b>${N.v[i] == null ? '' : ' ' + t.u}</div><svg width="${W}" height="${TH + 17}">${q}</svg><div class="kf-pt"><b>${kfDe(N.p[i])}</b>${l ? `<span><i style="background:${l[1]}"></i>${l[0]}</span>` : ''}</div>${hasK ? `<div class="kf-kl">${kfDe(k)}</div>` : ''}</div>`;
+}
+const KFB = [['darunter', '#d6e2ef'], ['Normalbereich', '#cfe9d8'], ['darüber', '#fbe8c8'], ['deutlich darüber', '#f6d6c4']];
+function kfBody(N, O) {
+  const R = [N, ...O].filter(Y => Y.bm); if (!R.length) return ''; const H = R[0], one = R.length === 1, W = one ? 390 : 400;
+  const a = Math.min(12, ...R.map(Y => Math.floor(Y.bm.b) - 1)), b = Math.max(32, ...R.map(Y => Math.ceil(Y.bm.b) + 1)), X = v => (v - a) / (b - a) * W, e = r => [a, ...r, b];
+  const zo = (r, y, h) => KFB.map((z, k) => { const E = e(r); return `<rect x="${X(E[k]) + (k ? 1 : 0)}" y="${y}" width="${Math.max(0, X(E[k + 1]) - X(E[k]) - 2)}" height="${h}" fill="${z[1]}"/>`; }).join('');
+  const lab = y => { const E = e(H.bm.ref), g = X(E[3]) - X(E[2]) < 62; return KFB.map((z, k) => kfTx(g && k === 2 ? X(E[3]) - 5 : g && k === 3 ? X(E[3]) + 5 : (X(E[k]) + X(E[k + 1])) / 2, y, z[0], { s: 11, a: g && k === 2 ? 'end' : g && k === 3 ? 'start' : 'middle', w: k === 1 ? 700 : 400, f: k === 1 ? KFI : KFM })).join(''); };
+  const nr = y => H.bm.ref.map(v => kfTx(X(v), y, kfDe(v), { s: 11 })).join(''), kg = `${Math.round(H.bm.ref[0] * (H.bm.h / 100) ** 2)}–${Math.round(H.bm.ref[1] * (H.bm.h / 100) ** 2)} kg`, hd = '<h2>Körperdaten</h2>';
+  if (one) return `${hd}<section class="kf-bm"><div class="kf-bd"><div><b>${kfKg(H.bm.h)}</b> cm<small>Größe</small></div><div><b>${kfKg(H.bm.w)}</b> kg<small>Gewicht</small></div><div><b>${kfDe(H.bm.b)}</b><small>BMI</small></div></div><div><svg width="${W}" height="64" style="overflow:visible">${zo(H.bm.ref, 20, 22)}${lab(58)}${nr(14)}<circle cx="${X(H.bm.b)}" cy="31" r="7" fill="${KFI}" stroke="#fff" stroke-width="2"/></svg><p>${H === N ? '' : `Werte aus der ${H.l}. `}Normalbereich für das Gewicht: ${kg}.</p></div></section>`;
+  const row = Y => { const he = Y === N, h = he ? 22 : 17, x = X(Y.bm.b); return `<tr class="${he ? 'he' : ''}"><td>${he ? Y.jg + '. Klasse' : Y.l}</td><td>${kfKg(Y.bm.h)}</td><td>${kfKg(Y.bm.w)}</td><td><b>${kfDe(Y.bm.b)}</b></td><td><svg width="${W}" height="${h}" style="display:block;overflow:visible">${zo(Y.bm.ref, 0, h)}${he ? `<circle cx="${x}" cy="11" r="9" fill="${KFI}" stroke="#fff" stroke-width="1.5"/>` + kfTx(x, 15, Y.jg, { s: 11.5, w: 700, f: '#fff' }) : `<circle cx="${x}" cy="8.5" r="7.3" fill="#fff" stroke="${KFI}" stroke-width="1.6"/>` + kfTx(x, 12.2, Y.jg, { s: 10.5, w: 700, f: KFI })}</svg></td></tr>`; };
+  return `${hd}<section><table class="kf-by"><tr><th></th><th>Größe<br>cm</th><th>Gewicht<br>kg</th><th><br>BMI</th><th><svg width="${W}" height="28" style="display:block;overflow:visible">${lab(10)}${nr(25)}</svg></th></tr>${R.map(row).join('')}</table><p class="kf-p">Die Zahl im Punkt ist die Klasse. Normalbereich für das Gewicht${H === N ? ' heuer' : ''}: ${kg}.</p></section>`;
+}
+function kfNet(N, O, K, tight) {
+  const W = 718, k0 = tight ? 0.74 : 1, R = 205 * k0, CX = 359, CY = R + 73, H = Math.round(CY + R * 0.81 + 76), G = '#2a8a7a', P = (i, p) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5, r = p / 5 * R; return [CX + r * Math.cos(a), CY + r * Math.sin(a)]; };
+  const poly = (a, q) => (a.filter(p => p != null).length < 3 ? '' : `<polygon points="${a.map((p, i) => (p == null ? '' : P(i, p).map(n => n.toFixed(1)).join())).filter(Boolean).join(' ')}" ${q}/>`), F = O.filter(Y => Y.p.filter(p => p != null).length > 2).pop();
+  let q = [5, 4, 3, 2, 1].map(k => poly(Array(5).fill(k), `fill="${k === 5 ? '#f6f8fb' : 'none'}" stroke="${k === 3 ? '#7b8794' : '#d5dce4'}" stroke-width="${k === 3 ? 1.8 : 1}" ${k === 3 ? 'stroke-dasharray="6 5"' : ''}`)).join('') + KFT.map((t, i) => { const [a, b] = P(i, 5); return `<line x1="${CX}" y1="${CY}" x2="${a}" y2="${b}" stroke="#d5dce4"/>`; }).join('');
+  q += poly(N.p, `fill="${G}" fill-opacity=".18" stroke="${G}" stroke-width="3.5" stroke-linejoin="round"`);
+  if (F) q += poly(F.p, 'fill="none" stroke="#c27a2a" stroke-width="2.6" stroke-dasharray="1 6" stroke-linecap="round"');
+  if (K) q += poly(K.p, `fill="none" stroke="${KFN}" stroke-width="2.4" stroke-dasharray="10 5"`);
+  q += [1, 2, 3, 4, 5].map(k => kfTx(CX - 9, P(0, k)[1] + 4, k, { a: 'end', s: 11, w: 600 }).replace('<text', '<text paint-order="stroke" stroke="#fff" stroke-width="4"')).join('');
+  KFT.forEach((t, i) => { const [c, d] = P(i, 5.45), an = ['middle', 'start', 'start', 'end', 'end'][i], y = d + [-22, -8, 10, 10, -8][i]; if (N.p[i] != null) { const [a, b] = P(i, N.p[i]); q += `<circle cx="${a}" cy="${b}" r="6.5" fill="${G}" stroke="#fff" stroke-width="2"/>`; } q += kfTx(c, y, t.f, { a: an, s: 15, w: 700, f: KFI }) + kfTx(c, y + 17, `${t.n}: <tspan font-weight="700" fill="${KFI}">${kfDe(N.p[i])}</tspan>`, { a: an, s: 12.5 }); });
+  const L = (c, w, d, l, r) => `<span><svg width="30" height="8"><line x1="2" x2="28" y1="4" y2="4" stroke="${c}" stroke-width="${w}" ${d ? `stroke-dasharray="${d}"` : ''} ${r ? 'stroke-linecap="round"' : ''}/></svg>${l}</span>`, Q = O.filter(Y => Y.lk != null);
+  const rows = KFT.map((t, i) => [t.n, t.f, Y => Y.p[i], K && K.p[i]]).concat([['Gesamtergebnis', '', Y => Y.lk, K && K.lk]]);
+  return `<h2>Die fünf Tests im Überblick</h2><div class="kf-leg">${L(G, 3.5, '', 'Heuer')}${F ? L('#c27a2a', 2.6, '1 6', F.l, 1) : ''}${K ? L(KFN, 2.4, '10 5', 'Durchschnitt der Klasse') : ''}${L('#7b8794', 1.8, '6 5', 'Durchschnitt Österreich (3)')}</div><svg width="${W}" height="${H}" style="display:block">${q}</svg>
+    <h2>Punkte</h2><table class="kf-ct"><tr><th>Test</th><th>Heuer</th>${Q.map(Y => `<th>${Y.l}</th>`).join('')}${K ? `<th class="kf-kl">Ø Klasse</th>` : ''}</tr>${rows.map(([n, f, g, k], i) => `<tr${i === 5 ? ' class="ges"' : ''}><td><b>${n}</b><small>${f}</small></td><td>${kfPill(g(N))}</td>${Q.map(Y => `<td>${kfPill(g(Y))}</td>`).join('')}${K ? `<td class="kf-kl">${kfDe(k)}</td>` : ''}</tr>`).join('')}</table>${kfLvl()}`;
+}
+// Alle Seiten einer Person: Balken, dazu nach Wunsch Netz und leere Zeilen
+function kfSheets(c, s, sm, o, avg) {
+  const N = kfNow(c, s, sm), O = o.y ? kfOld(c, s, o.bd) : [], Q = O.filter(Y => Y.lk != null), many = Q.length > 3, sx = kfSx(s), K = o.k && (avg || (avg = kfAvg(c, sm))).lk != null ? avg : null, W = K ? 352 : 385, w = sx === 'W' ? 'Mädchen' : 'Burschen', age = s.b ? Math.floor(ageOf(c, s)) : 0;
+  const sub = `${s.k || c.name} · Schuljahr ${c.year || curSY()} · ${sx === 'W' ? 'Mädchen' : 'Bursch'}${age ? `, ${age} Jahre` : ''}`, st = 'Stand ' + fmtDate(todayStr()), h = n => kfHead(s.n, sub, (n > 1 ? `Seite ${n} · ` : '') + st), out = [];
+  const T = KFT.map((t, i) => ({ t, p: N.p[i] })).filter(x => x.p != null).sort((a, b) => b.p - a.p), hi = T[0], lo = T[T.length - 1], g = N.lk == null ? null : kfLv(N.lk);
+  const ti = (l, b) => `<div class="kf-ti"><span>${l}</span>${b}</div>`, sw = (l, x) => `<div><i style="background:${kfLv(x.p)[1]}"></i><span>${l}</span><b>${x.t.f}</b></div>`;
+  const top = g ? `<section class="kf-lk"><div class="kf-big" style="border-color:${g[1]}"><b>${kfDe(N.lk)}</b><span>von 5</span></div><div class="kf-lt"><small>Gesamtergebnis heuer</small><strong>${g[0]}</strong></div><div class="kf-tis">${K ? ti('Ø Klasse', `<b>${kfDe(K.lk)}</b>`) : ''}${Q.length ? ti('Frühere Schuljahre', `<div class="kf-g">${Q.map(Y => `<div><em>${Y.l.replace('Klasse', 'Kl.')}</em><b>${kfDe(Y.lk)}</b></div>`).join('')}</div>`) : ''}</div></section>${T.length > 1 && hi.p - lo.p > 0.05 ? `<div class="kf-sw">${sw('Stärke', hi)}${sw('Am meisten zu holen', lo)}</div>` : ''}` : '';
+  const bars = g || Q.length ? `<section class="kf-A${Q.length ? '' : ' one'}${many ? ' many' : ''}"><h2>Sportmotorische Tests</h2><div class="kf-leg">${kfLegBar('Heuer')}${Q.length ? kfLegBar('Frühere Schuljahre', 1) : ''}${K ? kfLegK : ''}</div><div class="kf-r hd"><div class="kf-nm">Test</div><div class="kf-va">Ergebnis</div>${kfScale(W)}<div class="kf-pt">Punkte</div>${K ? '<div class="kf-kl">Ø<br>Klasse</div>' : ''}</div>${KFT.map((t, i) => kfRow(t, i, N, Q, K && K.p[i], sx, c.jg, !!K, many)).join('')}</section>` : '';
+  const ft = `Die Punkte vergleichen mit gleichaltrigen ${w} in Österreich (Normwerte von Klug &amp; Fit): <b>3 ist der Durchschnitt, 5 ist das Beste.</b> Es sind keine Schulnoten. Die kleinen Zahlen unter den Balken sind die Grenzen der Stufen.`, net = o.net && T.length > 2, on1 = o.ln && !O.length;
+  out.push(kfPage(h(1), top + bars + (o.bd ? kfBody(N, O) : '') + (on1 ? kfLines(3) : '') || '<p class="m">Noch keine Klug-und-Fit-Werte eingetragen.</p>', ft));
+  if (net) out.push(kfPage(h(2), kfNet(N, O, K, o.ln && !on1) + (o.ln && !on1 ? kfLines(4) : ''), `Je weiter außen, desto besser. <b>3 ist der Durchschnitt, 5 ist das Beste.</b> Es sind keine Schulnoten. Verglichen wird mit gleichaltrigen ${w} in Österreich (Normwerte von Klug &amp; Fit).`));
+  else if (o.ln && !on1) out.push(kfPage(h(2), kfLines(14), ''));
+  return out;
+}
+// Gesamtansicht: Durchschnitt mit Streuung, Punkte und Messwerte aller Personen
+function kfClass(c, sm, o) {
+  const L = c.st.map(s => ({ s, N: kfNow(c, s, sm) })), y0 = syStart(c.year || curSY()), by = {}, W = 400;
+  if (o.gy) c.st.forEach(s => ewLinks(c, s).slice(0, -1).forEach(l => { const Y = kfYear(l, [1, 2]); if (Y.lk != null) (by[Y.y] = by[Y.y] || []).push(Y); }));
+  const P = Object.keys(by).map(Number).sort((a, b) => b - a).map(y => ({ l: `${c.jg - (y0 - y)}. Klasse`, p: KFT.map((_, i) => mean(by[y].map(Y => Y.p[i]))), lk: mean(by[y].map(Y => Y.lk)) }));
+  const col = f => L.map(x => f(x.N)).filter(v => v != null), sub = `Schuljahr ${c.year || curSY()} · ${c.st.length} Personen`, out = [], hd = () => kfHead('Klasse ' + c.name, sub, `Gesamtansicht${out.length ? `, Seite ${out.length + 1}` : ''}<br>Stand ${fmtDate(todayStr())}`);
+  const row = (n, f, a, old) => {
+    const m = mean(a), sd = kfSd(a), pv = old.filter(x => x.v != null), H = P.length ? 24 + P.length * 12 : 30; let q = kfZones(W, H);
+    if (m != null) q += kfBar(m, W, 3, 18); pv.forEach((x, k) => { const Y = 24 + k * 12; q += kfBar(x.v, W, Y, 10, 1) + kfTx(5, Y + 8.5, `${x.l}: ${kfDe(x.v)}`, { a: 'start', s: 9.5, w: 600, f: KFI }); });
+    if (sd != null) { const l = kfPX(Math.max(1, m - sd), W), r = kfPX(Math.min(5, m + sd), W); q += `<path d="M${l} 12H${r}M${l} 7V17M${r} 7V17" stroke="${KFI}" stroke-width="1.8" fill="none"/>`; }
+    return `<div class="kf-r kf-c"><div class="kf-nm"><b>${n}</b><small>${f}</small></div><svg width="${W}" height="${H + 4}">${q}</svg><div class="kf-pt"><b>${kfDe(m)}</b>${m == null ? '' : `<span><i style="background:${kfLv(m)[1]}"></i>${kfLv(m)[0]}</span>`}</div><div class="kf-kl">${kfDe(sd)}</div></div>`;
+  };
+  const avg = `<h2>Durchschnitt der Klasse</h2><div class="kf-leg">${kfLegBar('Heuer')}${P.length ? kfLegBar('Frühere Schuljahre', 1) : ''}<span><svg width="26" height="12"><path d="M1 6H25M1 1V11M25 1V11" stroke="${KFI}" stroke-width="1.8"/></svg>Streuung</span></div><div class="kf-r kf-c hd"><div class="kf-nm">Test</div>${kfScale(W)}<div class="kf-pt">Mittelwert</div><div class="kf-kl">Streuung</div></div>${KFT.map((t, i) => row(t.n, t.f, col(N => N.p[i]), P.map(x => ({ l: x.l, v: x.p[i] })))).join('')}${row('Gesamtergebnis', 'alle fünf Tests', col(N => N.lk), P.map(x => ({ l: x.l, v: x.lk })))}`;
+  const age = s => (s.b ? Math.floor(ageOf(c, s)) : '–'), td = p => (p == null ? '<td class="no">–</td>' : `<td style="background:${kfLv(p)[2]}">${kfDe(p)}</td>`), foot = (l, f, n, x) => `<tr class="${l}"><td>${n}</td><td></td><td></td>${x}${f}</tr>`;
+  const pt = `<h2 class="kf-h">Punkte heuer</h2><table class="kf-gt"><tr><th>Name</th><th>m/w</th><th>Alter</th><th>BMI</th>${KFT.map(t => `<th>${t.n}</th>`).join('')}<th>Gesamt</th></tr>${L.map(({ s, N }) => `<tr><td>${esc(s.n)}</td><td>${kfSx(s).toLowerCase()}</td><td>${age(s)}</td><td>${N.bm ? kfDe(N.bm.b) : '–'}</td>${N.p.map(td).join('')}${td(N.lk).replace('<td', '<td class="b"')}</tr>`).join('')}${foot('mi', KFT.map((_, i) => `<td>${kfDe(mean(col(N => N.p[i])))}</td>`).join('') + `<td>${kfDe(mean(col(N => N.lk)))}</td>`, 'Mittelwert', `<td>${kfDe(mean(col(N => N.bm && N.bm.b)))}</td>`)}${foot('st', KFT.map((_, i) => `<td>${kfDe(kfSd(col(N => N.p[i])))}</td>`).join('') + `<td>${kfDe(kfSd(col(N => N.lk)))}</td>`, 'Streuung', `<td>${kfDe(kfSd(col(N => N.bm && N.bm.b)))}</td>`)}</table>`;
+  const two = o.gp && 205 + 6 * ((P.length ? 24 + P.length * 12 : 30) + 13) + 60 + (L.length + 2) * 20 > 1240; // zu lang für eine lesbare Seite
+  out.push(kfPage(hd(), avg + (o.gp && !two ? pt : ''), '')); if (two) out.push(kfPage(hd(), pt, ''));
+  if (o.gm) {
+    const ms = (f, d) => `<td>${kfDe(f(col(N => N.bm && N.bm.h)), d)}</td><td>${kfDe(f(col(N => N.bm && N.bm.w)), d)}</td>`, mv = f => KFT.map((t, i) => `<td>${kfDe(f(col(N => N.v[i])), t.dec || t.id === 'kf_kz' ? 1 : 0)}</td>`).join('');
+    out.push(kfPage(hd(), `<h2>Messwerte heuer</h2><table class="kf-gt big"><tr><th>Name</th><th>m/w</th><th>Alter</th><th>Größe<small>cm</small></th><th>Gewicht<small>kg</small></th>${KFT.map(t => `<th>${t.n}<small>${t.u}</small></th>`).join('')}</tr>${L.map(({ s, N }) => `<tr><td>${esc(s.n)}</td><td>${kfSx(s).toLowerCase()}</td><td>${age(s)}</td><td>${N.bm ? kfKg(N.bm.h) : '–'}</td><td>${N.bm ? kfKg(N.bm.w) : '–'}</td>${KFT.map((t, i) => `<td${N.v[i] == null ? ' class="no"' : ''}>${kfV(t, N.v[i])}</td>`).join('')}</tr>`).join('')}${foot('mi', mv(mean), 'Mittelwert', ms(mean, 0))}${foot('st', mv(kfSd), 'Streuung', ms(kfSd, 0))}</table><p class="kf-p"><b>Streuung</b> (Standardabweichung): Eine kleine Zahl heißt, die Klasse ist ähnlich stark. Eine große Zahl heißt, es gibt große Unterschiede.</p>`, ''));
+  }
+  return out;
+}
+// Seiten für Ansicht und Druck, je nach gewähltem Blatt
+function ebPages(c, who) {
+  const a = kfArt(c, who), sm = sem(), W = ebWho(c, who); if (a === 'a') return W.map(s => ebSheet(c, s, sm, ebOpt(), ui.ebPriv));
+  const o = kfOpt(); if (a === 'g') return kfClass(c, sm, o); const avg = kfAvg(c, sm); return W.flatMap(s => kfSheets(c, s, sm, o, avg));
+}
+const kfHas = (c, s) => kfAny(kfNow(c, s, sem()));
+function kfMenu(c, who, sw) {
+  const a = kfArt(c, who), G = who === 'k', o = kfOpt(), k = (x, t, sub) => sw('kf:' + x, t, o[x], sub), pc = (v, l, p) => `<button class="chip pc ${a === v ? 'on' : ''}" aria-pressed="${a === v}" style="--c:${p[0]};--d:${p[1]}" ${A('ebArt', v)}>${l}</button>`;
+  const pick = has(c, 'sport') ? `<h3>Welches Blatt?</h3>${G ? `<div class="chips">${pc('a', 'Allgemein', PAL.sport)}</div><div class="chips">${pc('k', 'Klug und Fit einzeln', PAL.kf)}${pc('g', 'Klug und Fit gesamt', PAL.kf)}</div>` : `<div class="chips">${pc('a', 'Allgemein', PAL.sport)}${pc('k', 'Klug und Fit', PAL.kf)}</div>`}` : '';
+  const opts = a === 'g' ? k('gp', 'Punkte', 'Tabelle mit allen Personen') + k('gm', 'Messwerte', 'eigene Seite') + k('gy', 'Frühere Schuljahre', 'wenn Werte vorhanden sind') : k('bd', 'Körperdaten', 'Größe, Gewicht und BMI') + k('k', 'Durchschnitt der Klasse', 'nur Punkte, keine Namen') + k('y', 'Frühere Schuljahre', 'wenn Werte vorhanden sind') + k('net', 'Netz', 'zusätzliche Seite zu den Balken') + k('ln', 'Leere Zeilen für das Gespräch');
+  return { a, pick, opts };
+}
+Object.assign(actions, { ebArt: v => { db.cfg.kfb = Object.assign(kfOpt(), { art: v }); save(); render(); } });
+
+/* ---------- Allgemeines Datenblatt ---------- */
 function ebSheet(c, s, sm, o, priv) {
   const T = v => `<b>${fmt(v)}</b>`, sub = ALLS.filter(k => has(c, k) && !o.off.includes(k)), own = c.st.includes(s), sems = sm ? [sm] : [1, 2];
   const box = (l, v, b) => `<div class="eb-nb${b ? ' b' : ''}">${T(v)}<span>${l}</span></div>`, tr = (a, b, g, bg) => `<tr${bg ? ` class="ebk" style="background:${bg}"` : ''}><td>${esc(a)}</td><td>${esc(b)}</td><td>${g}</td></tr>`;
@@ -1787,7 +1941,8 @@ function ebSheet(c, s, sm, o, priv) {
     let R, rows = '';
     if (k === 'sport') {
       R = sportAll(c, sm, s);
-      sems.forEach(x => { const cats = sportCalc(c, x, s).cats, h = CATS.map(q => { const cc = cats[q.id]; return cc.items.length ? tr(q.n, '', cc.mean == null ? '' : fmt(cc.mean), PAL[q.id][0]) + cc.items.map(i => tr(i.d.n, String(i.txt).replace(' 🍕', ''), i.v == null ? '' : fmt(i.v))).join('') : ''; }).join(''); if (h) rows += (sm ? '' : `<tr class="s"><td colspan="3">${x}. Semester</td></tr>`) + h; });
+      // „Jahr“: jede Sportart einmal, beide Semester; der graue Wert zählt nicht
+      rows = CATS.map(q => { const cc = R.r.cats[q.id]; return cc.items.length ? tr(q.n, '', cc.mean == null ? '' : fmt(cc.mean), PAL[q.id][0]) + cc.items.map(i => tr(i.d.n + (sm ? '' : ` (${i.sem}. Sem.)`), String(i.txt).replace(' 🍕', ''), i.v == null ? '' : i.off ? `(${fmt(i.v)})` : fmt(i.v)).replace('<tr', i.off ? '<tr class="of"' : '<tr')).join('') : ''; }).join('');
     } else {
       R = geoAll(c, sm, s, undefined, k);
       rows = R.r.items.filter(i => i.g != null).map(i => { const v = (i.e.r || {})[s.id]; return tr(i.e.title, i.e.mode === 'pts' ? `${v}/${i.e.max}` : i.e.mode === 'r4' ? RATE[v - 1] : i.e.mode === 'r5' ? ['++', '+', '○', '−', '−−'][v - 1] : '', fmt(i.g)); }).join('') + (R.r.plus ? tr(R.r.plus === 1 ? '1 Plusaufgabe' : R.r.plus + ' Plusaufgaben', '', '−' + (R.r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')) : '');
@@ -1814,33 +1969,34 @@ function ebSheet(c, s, sm, o, priv) {
 }
 // Inhalt so weit verkleinern, dass jede Person auf genau eine Seite passt
 function ebFit(root) {
-  root.querySelectorAll('.eb-in').forEach(e => { for (let z = 1; z > 0.44; z -= 0.04) { e.style.width = (718 / z).toFixed(1) + 'px'; e.style.transform = z === 1 ? '' : `scale(${z.toFixed(2)})`; if (e.offsetHeight * z <= 1038) break; } });
+  root.querySelectorAll('.eb-in').forEach(e => { for (let z = 1; z > 0.44; z -= 0.04) { e.style.width = (718 / z).toFixed(1) + 'px'; e.style.transform = z === 1 ? '' : `scale(${z.toFixed(2)})`; if (e.classList.contains('kf-in')) { e.style.minHeight = ''; if (e.offsetHeight * z <= 1038) { e.style.minHeight = (1036 / z).toFixed(1) + 'px'; break; } } else if (e.offsetHeight * z <= 1038) break; } });
 }
-const ebWho = (c, who) => (who === 'k' ? c.st.filter(s => !(ui.ebNo || []).includes(s.id)) : [stud(c, who)].filter(Boolean));
+const ebWho = (c, who) => (who === 'k' ? c.st.filter(s => !(ui.ebNo || []).includes(s.id)) : [stud(c, who)].filter(Boolean)).filter(s => kfArt(c, who) !== 'k' || kfHas(c, s));
 function Eb(c, who) {
   const s = who === 'k' ? null : stud(c, who); if (who !== 'k' && !s) return ShowList(c);
   if (ui.ebW !== c.id + who) { ui.ebW = c.id + who; ui.ebPriv = 0; ui.ebNo = []; }
   const o = ebOpt(), W = ebWho(c, who), ew = ebEwList(c, s ? [s] : c.st), sm = sem(), own = !s || c.st.includes(s);
   const sw = (k, t, on, sub) => `<button class="xswt" role="switch" aria-checked="${!!on}" ${A('ebT', k)}><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><i class="${on ? 'on' : ''}"></i></button>`;
-  return `${topBar(s ? 'Elternblatt' : 'Elternblätter', (s ? s.n + ' · ' : '') + c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), s ? `c/${c.id}/show/${who}` : `c/${c.id}/ue`, true)}<main>${semBar()}
-    <h3>Was soll drauf?</h3><div class="card">${ALLS.filter(k => has(c, k)).map(k => sw('s:' + k, 'Noten ' + SN[k], !o.off.includes(k))).join('')}${sw('ma', 'Mitarbeit', o.ma, 'Anzahl Plus und Minus')}${o.ma ? sw('no', 'Notizen zur Mitarbeit', o.no, o.no ? 'stehen wörtlich am Blatt' : 'nur die Anzahl steht am Blatt') : ''}${own ? sw('att', 'Anwesenheit', o.att) : ''}${ew.length ? sw('ew', 'Entwicklung', o.ew) + (o.ew ? `<label class="xsel"><select id="ebewd" aria-label="Übung für die Entwicklung"><option value="">Übung mit den meisten Schuljahren</option>${ew.map(d => `<option value="${d.id}" ${o.ewd === d.id ? 'selected' : ''}>${esc(d.n)}</option>`).join('')}</select></label>` : '') : ''}${sw('priv', 'Meine private Notiz', ui.ebPriv, 'normalerweise aus, damit sie privat bleibt')}${sw('ln', 'Leere Zeilen für das Gespräch', o.ln)}</div>
-    ${ew.length || !has(c, 'sport') ? '' : '<p class="muted small xq">Die Entwicklung kommt dazu, sobald es Werte aus zwei Schuljahren gibt.</p>'}
-    <button class="btn" ${A('nav', `c/${c.id}/ebv/${who}`)} ${W.length ? '' : 'disabled'}>${s ? 'Blatt ansehen' : `${W.length} ${W.length === 1 ? 'Blatt' : 'Blätter'} ansehen`}</button><button class="btn sec" ${A('ebPrint', who)} ${W.length ? '' : 'disabled'}>Drucken oder als PDF speichern</button>
-    ${s ? '' : `<h3>Für wen?</h3><div class="row"><button class="btn sec" ${A('ebAll', 1)}>Alle</button><button class="btn sec" ${A('ebAll', 0)}>Keiner</button></div><div class="card">${c.st.map(x => { const on = W.includes(x); return `<button class="arow ${on ? 'on' : ''}" aria-pressed="${on}" ${A('ebSel', x.id)}><span>${esc(x.n)}</span><b>${on ? '✓' : ''}</b></button>`; }).join('')}</div>`}</main>`;
+  const KF = kfMenu(c, who, sw), g = KF.a === 'g', none = KF.a !== 'a' && !(s ? [s] : c.st).some(x => kfHas(c, x)), off = (g ? !none : W.length) ? '' : 'disabled';
+  return `${topBar(KF.a === 'g' ? 'Gesamtansicht' : s ? 'Datenblatt' : 'Datenblätter', (s ? s.n + ' · ' : '') + c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), s ? `c/${c.id}/show/${who}` : `c/${c.id}/ue`, true)}<main>${semBar()}${KF.pick}
+    <h3>Was soll drauf?</h3><div class="card">${KF.a !== 'a' ? KF.opts : `${ALLS.filter(k => has(c, k)).map(k => sw('s:' + k, 'Noten ' + SN[k], !o.off.includes(k))).join('')}${sw('ma', 'Mitarbeit', o.ma, 'Anzahl Plus und Minus')}${o.ma ? sw('no', 'Notizen zur Mitarbeit', o.no, o.no ? 'stehen wörtlich am Blatt' : 'nur die Anzahl steht am Blatt') : ''}${own ? sw('att', 'Anwesenheit', o.att) : ''}${ew.length ? sw('ew', 'Entwicklung', o.ew) + (o.ew ? `<label class="xsel"><select id="ebewd" aria-label="Übung für die Entwicklung"><option value="">Übung mit den meisten Schuljahren</option>${ew.map(d => `<option value="${d.id}" ${o.ewd === d.id ? 'selected' : ''}>${esc(d.n)}</option>`).join('')}</select></label>` : '') : ''}${sw('priv', 'Meine private Notiz', ui.ebPriv, 'normalerweise aus, damit sie privat bleibt')}${sw('ln', 'Leere Zeilen für das Gespräch', o.ln)}`}</div>
+    ${none ? `<p class="muted small xq">${sm ? `Im ${sm}. Semester` : 'In diesem Schuljahr'} sind noch keine Klug-und-Fit-Werte eingetragen.${sm ? ' Werte aus beiden Semestern zeigt „Jahr“.' : ''}</p>` : KF.a !== 'a' || ew.length || !has(c, 'sport') ? '' : '<p class="muted small xq">Die Entwicklung kommt dazu, sobald es Werte aus zwei Schuljahren gibt.</p>'}
+    <button class="btn" ${A('nav', `c/${c.id}/ebv/${who}`)} ${off}>${g ? 'Gesamtansicht ansehen' : s ? 'Blatt ansehen' : `${W.length} ${W.length === 1 ? 'Blatt' : 'Blätter'} ansehen`}</button><button class="btn sec" ${A('ebPrint', who)} ${off}>Drucken oder als PDF speichern</button>
+    ${s || g ? '' : `<h3>Für wen?</h3><div class="row"><button class="btn sec" ${A('ebAll', 1)}>Alle</button><button class="btn sec" ${A('ebAll', 0)}>Keiner</button></div><div class="card">${c.st.map(x => { const on = W.includes(x); return KF.a === 'k' && !kfHas(c, x) ? `<div class="arow kf-no"><span>${esc(x.n)}</span><small>keine Werte</small></div>` : `<button class="arow ${on ? 'on' : ''}" aria-pressed="${on}" ${A('ebSel', x.id)}><span>${esc(x.n)}</span><b>${on ? '✓' : ''}</b></button>`; }).join('')}</div>`}</main>`;
 }
 function EbView(c, who) {
-  const W = ebWho(c, who), o = ebOpt();
+  const W = ebWho(c, who), P = ebPages(c, who), g = kfArt(c, who) === 'g';
   setTimeout(() => { const r = document.querySelector('.ebv'); if (!r) return; ebFit(r); const z = r.clientWidth / 794; r.querySelectorAll('.eb-pg').forEach(p => { p.style.height = 1123 * z + 'px'; p.firstElementChild.style.transform = `scale(${z})`; }); }, 0);
-  return `${topBar(W.length === 1 ? 'Elternblatt' : 'Elternblätter', c.name + (W.length > 1 ? ` · ${W.length} Seiten` : ''), `c/${c.id}/eb/${who}`, true)}<main><button class="btn" ${A('ebPrint', who)}>Drucken oder als PDF speichern</button><div class="ebv">${W.map(s => `<div class="eb-pg">${ebSheet(c, s, sem(), o, ui.ebPriv)}</div>`).join('')}</div></main>`;
+  return `${topBar(g ? 'Gesamtansicht' : W.length === 1 ? 'Datenblatt' : 'Datenblätter', c.name + (P.length > 1 ? ` · ${P.length} Seiten` : ''), `c/${c.id}/eb/${who}`, true)}<main><button class="btn" ${A('ebPrint', who)}>Drucken oder als PDF speichern</button><div class="ebv">${P.map(h => `<div class="eb-pg">${h}</div>`).join('')}</div></main>`;
 }
 Object.assign(actions, {
-  ebT: k => { if (k === 'priv') { ui.ebPriv = ui.ebPriv ? 0 : 1; return render(); } const o = ebOpt(); if (k.startsWith('s:')) { const x = k.slice(2); o.off = o.off.includes(x) ? o.off.filter(y => y !== x) : o.off.concat(x); } else o[k] = o[k] ? 0 : 1; db.cfg.eb = o; save(); render(); },
+  ebT: k => { if (k === 'priv') { ui.ebPriv = ui.ebPriv ? 0 : 1; return render(); } if (k.startsWith('kf:')) { const q = kfOpt(), x = k.slice(3); q[x] = q[x] ? 0 : 1; db.cfg.kfb = q; save(); return render(); } const o = ebOpt(); if (k.startsWith('s:')) { const x = k.slice(2); o.off = o.off.includes(x) ? o.off.filter(y => y !== x) : o.off.concat(x); } else o[k] = o[k] ? 0 : 1; db.cfg.eb = o; save(); render(); },
   ebAll: v => { ui.ebNo = v ? [] : curClass().st.map(s => s.id); render(); },
   ebSel: id => { const n = ui.ebNo || []; ui.ebNo = n.includes(id) ? n.filter(x => x !== id) : n.concat(id); render(); },
   ebPrint: who => {
-    const c = curClass(), W = ebWho(c, who); if (!W.length) return; const o = ebOpt(), t = document.createElement('div'); t.className = 'eb-ms';
-    t.innerHTML = W.map(s => ebSheet(c, s, sem(), o, ui.ebPriv)).join(''); document.body.appendChild(t); ebFit(t); const h = t.innerHTML; t.remove();
-    const ti = document.title; document.title = W.length === 1 ? 'Elternblatt ' + W[0].n : 'Elternblätter ' + c.name; window.addEventListener('afterprint', () => { document.title = ti; }, { once: true }); wkPrint(h, false);
+    const c = curClass(), a = kfArt(c, who), W = ebWho(c, who); if (a !== 'g' && !W.length) return; const t = document.createElement('div'); t.className = 'eb-ms';
+    t.innerHTML = ebPages(c, who).join(''); document.body.appendChild(t); ebFit(t); const h = t.innerHTML; t.remove();
+    const ti = document.title; document.title = (a === 'a' ? '' : 'Klug und Fit ') + (a === 'g' ? c.name : W.length === 1 ? 'Datenblatt ' + W[0].n : 'Datenblätter ' + c.name); window.addEventListener('afterprint', () => { document.title = ti; }, { once: true }); wkPrint(h, false);
   }
 });
 document.addEventListener('change', e => { if (e.target.id === 'ebewd') { const o = ebOpt(); o.ewd = e.target.value; db.cfg.eb = o; save(); } });

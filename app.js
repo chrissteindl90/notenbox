@@ -48,7 +48,9 @@ const stud = (c, id) => allSt(c).find(s => s.id === id);
 const gx = s => s && s.s === 'W' ? ' gw' : s && s.s === 'M' ? ' gm' : '';
 const gxs = s => s && s.s === 'W' ? ' gsw' : s && s.s === 'M' ? ' gsm' : '';
 const mtTag = s => s.k ? `<i class="tag mt">Mittest · ${esc(s.k)}</i>` : '';
-const sem = () => db.ui.sem;
+// Semestrierte Klassen (c.semi) kennen kein „Jahr“: steht die Auswahl noch darauf, gilt das laufende Semester
+const hashCls = () => { const p = location.hash.split('/'); return p[1] === 'c' ? cls(p[2]) : null; };
+const sem = () => { const x = db.ui.sem; if (x) return x; const c = hashCls(); return c && c.semi ? (todayStr() >= periodOf(c, 'sem2')[0] ? 2 : 1) : 0; };
 function S(c, sm) { c.sp = c.sp || {}; const o = c.sp[sm] = c.sp[sm] || { res: {}, tur: {}, sw: {}, rate: {}, ma: {} }; o.bmi = o.bmi || {}; o.rd = o.rd || {}; o.turR = o.turR || {}; return o; }
 const subjs = c => c.subj || ['sport', 'geo'];
 const has = (c, k) => subjs(c).includes(k);
@@ -222,10 +224,10 @@ function sportCalc(c, sm, s) {
       if (d.special === 'bmi') { }
       else if (d.special === 'tur' && rmode(d, c.jg, s.s)) { const R = turRes(c, sm, s); if (R) items.push({ d, txt: R.txt, v: R.v }); }
       else if (d.special !== 'sw' && d.special !== 'jong' && rmode(d, c.jg, s.s)) { const r = (sp.rate[s.id] || {})[d.id]; const tx = rTx(d, c.jg, s.s, r); if (tx) items.push({ d, txt: d.lv ? lvShort(tx) : tx, v: rGr(d, r) }); }
-      else if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); if (p > 0) { const f = gradeOf(d, c.jg, s.s, p); items.push({ d, txt: p + ' P', v: f && f.v, g: f && f.g }); } }
+      else if (d.special === 'tur') { const p = turPts(sp.tur[s.id]); if (p > 0) { const f = gradeOf(d, c.jg, s.s, p); items.push({ d, txt: p + ' P', raw: p, v: f && f.v, g: f && f.g }); } }
       else if (d.special === 'sw') { const st = swStatus(sp.sw[s.id]); if (st) { const ok = swAllOk(sp.sw[s.id]); items.push({ d, txt: st, v: ok ? 1 : null, g: ok ? 1 : null }); } }
-      else if (d.special === 'jong') { const a = (sp.res[s.id] || {})[d.id]; const b = bestOf(d, a); if (b != null) items.push({ d, txt: String(b), v: jongGr(d, c.jg, b) }); }
-      else { const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); if (rb != null) { const f = gradeOf(d, c.jg, s.s, rb); items.push({ d, txt: rb + ' ' + (d.u || '') + (isPiz(d, c, rb) ? ' 🍕' : ''), sub: lapTxt(d, rb), v: f && f.v, g: f && f.g, pizza: isPiz(d, c, rb) }); } else { const r = oldRate(d, sp, s); if (r) items.push({ d, txt: RATE[r - 1], v: rGr(d, r) }); } }
+      else if (d.special === 'jong') { const a = (sp.res[s.id] || {})[d.id]; const b = bestOf(d, a); if (b != null) items.push({ d, txt: String(b), raw: b, v: jongGr(d, c.jg, b) }); }
+      else { const a = (sp.res[s.id] || {})[d.id]; const rb = rawBest(d, a); if (rb != null) { const f = gradeOf(d, c.jg, s.s, rb); items.push({ d, txt: rb + ' ' + (d.u || '') + (isPiz(d, c, rb) ? ' 🍕' : ''), sub: lapTxt(d, rb), raw: num(rb), v: f && f.v, g: f && f.g, pizza: isPiz(d, c, rb) }); } else { const r = oldRate(d, sp, s); if (r) items.push({ d, txt: RATE[r - 1], v: rGr(d, r) }); } }
     });
     cats[cat.id] = { items, mean: mean(items.map(i => i.v)) };
   });
@@ -235,15 +237,29 @@ function sportCalc(c, sm, s) {
 const maOf = (c, subj, sm, sid) => {
   const m = isG(subj) ? G(c, subj).ma : (c.spma = c.spma || { 1: {}, 2: {} });
   const g = x => { const v = (m[x] || {})[sid]; return v == null || v === '' ? null : +v; };
-  return sm === 0 ? mean([g(1), g(2)]) : g(sm);
+  return sm === 0 ? g(2) ?? g(1) : g(sm); // „Jahr“ läuft fort: die neuere Note gilt, kein Schnitt
 };
 const getSplit = (c, subj) => (c.split && c.split[subj]) || (db.cfg[subj] || db.cfg.geo).split;
 function total(c, subj, L, M) { if (L == null || M == null) return null; const [a, b] = getSplit(c, subj); return (L * a + M * b) / (a + b); }
+// Vom 1. zum 2. Semester: 1 = besser, -1 = schlechter, 0 = gleich. Verglichen wird der Messwert, ohne Messwert die Note
+const trendOf = (d, a, b) => (a.raw != null && b.raw != null ? Math.sign(b.raw - a.raw) * (d.lo ? -1 : 1) : a.v != null && b.v != null ? Math.sign(a.v - b.v) : null);
+// Sportarten für die Anzeige: ein Semester, oder bei „Jahr“ (sm = 0) beide. Im Jahr zählt pro Übung nur der bessere Wert (off = zählt nicht, tr = Entwicklung)
+function sportCats(c, sm, s) {
+  const rs = (sm ? [sm] : [1, 2]).map(x => [x, sportCalc(c, x, s).cats]), out = {};
+  CATS.forEach(k => {
+    const items = dsFor(k.id, c.jg).flatMap(d => {
+      const its = rs.flatMap(([x, cs]) => cs[k.id].items.filter(i => i.d.id === d.id).map(i => Object.assign({ sem: x }, i)));
+      if (its.length === 2) { const [a, b] = its, t = trendOf(d, a, b); if (t != null) { b.tr = t; (t > 0 ? a : b).off = 1; } else if (a.v != null && b.v == null) b.off = 1; else a.off = 1; }
+      return its;
+    });
+    const on = items.filter(i => !i.off);
+    out[k.id] = { items, mean: mean(on.map(i => i.v)), txt: on.length ? on[on.length - 1].txt : '' };
+  });
+  return out;
+}
 function sportAll(c, sm, s) {
-  const one = x => { const r = sportCalc(c, x, s); const M = maOf(c, 'sport', x, s.id); return { r, L: r.L, M, T: total(c, 'sport', r.L, M) }; };
-  if (sm) return one(sm);
-  const a = one(1), b = one(2), calc = mean([a.r.L, b.r.L]);
-  return { r: a.r, L: calc, M: maOf(c, 'sport', 0, s.id), T: mean([a.T, b.T]) };
+  const cats = sportCats(c, sm, s), L = mean(CATS.filter(x => x.id !== 'sw').map(x => cats[x.id].mean)), M = maOf(c, 'sport', sm, s.id);
+  return { r: { cats, L }, L, M, T: total(c, 'sport', L, M) };
 }
 
 /* ---------- GEO berechnen ---------- */
@@ -267,11 +283,16 @@ function geoCalc(c, sm, s, cfg, k) {
 }
 function geoAll(c, sm, s, cfg, k) {
   k = k || gkey();
-  const one = x => { const r = geoCalc(c, x, s, cfg, k); const M = maOf(c, k, x, s.id); return { r, L: r.L, M, T: total(c, k, r.L, M) }; };
-  if (sm) return one(sm);
-  const r = geoCalc(c, 0, s, cfg, k); const a = one(1), b = one(2);
-  return { r, L: r.L, M: maOf(c, k, 0, s.id), T: mean([a.T, b.T]) };
+  const r = geoCalc(c, sm, s, cfg, k), M = maOf(c, k, sm, s.id);
+  return { r, L: r.L, M, T: total(c, k, r.L, M) };
 }
+/* ---------- Eingetragene Noten: c.zn[Fach][Zeitraum][Person] = { n: 1–5, d: Datum }. Zeitraum 1/2 = Semester, 0 = Jahr ---------- */
+const znOf = (c, k, p, sid) => (((c.zn || {})[k] || {})[p] || {})[sid] || null;
+const znAll = c => (c.semi ? [1, 2] : [1, 0]);
+const znCols = (c, sm) => (c.semi ? [sm] : sm === 0 ? [1, 0] : sm === 1 ? [1] : []);
+const znName = (c, p) => (c.semi ? p + '. Semester' : p ? 'Semesternote' : 'Jahresnote');
+const znDate = iso => (iso ? `${+iso.slice(8, 10)}.${+iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
+const znPal = p => (p ? PAL.sem : PAL.jahr)[0];
 const half = v => v != null && fmt(v).endsWith(',5');
 
 /* ---------- UI Hilfen ---------- */
@@ -279,10 +300,10 @@ function topBar(title, sub, back, hist) {
   return `<header class="top">${back != null ? `<button class="bk" ${hist ? A('goBack', back) : A('nav', back)}>‹</button>` : ''}<div class="tt"><div class="sub">${esc(sub || '')}</div><h1>${esc(title)}</h1></div><img class="mini" src="icons/icon-192.png" alt=""><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>`;
 }
 const chips = (arr, sel, act, extra) => `<div class="chips">${arr.map(([v, l, pal]) => `<button class="chip ${pal ? 'pc ' : ''}${String(v) === String(sel) ? 'on' : ''}" ${pal ? `style="--c:${pal[0]};--d:${pal[1]}"` : ''} ${A(act, Object.assign({ v }, extra || {}))}>${esc(l)}</button>`).join('')}</div>`;
-const semBar = () => chips([[1, '1. Semester', PAL.sem], [2, '2. Semester', PAL.sem], [0, 'Jahr', PAL.jahr]], sem(), 'setSem');
+const semBar = () => chips([[1, '1. Semester', PAL.sem], [2, '2. Semester', PAL.sem], ...((hashCls() || {}).semi ? [] : [[0, 'Jahr', PAL.jahr]])], sem(), 'setSem');
 const semRow = x => `<div class="semr">${semBar()}${x}</div>`;
-// Kurve = Entwicklung, Blatt = Elternblatt (k = ganze Klasse, sonst Schüler-ID)
-const semIcons = (c, who) => (has(c, 'sport') ? `<button class="xib" aria-label="Entwicklung" ${A('nav', `c/${c.id}/ew/${who}`)}>${icon('kurve', 24)}</button>` : '') + `<button class="xib" aria-label="${who === 'k' ? 'Elternblätter' : 'Elternblatt'}" ${A('nav', `c/${c.id}/eb/${who}`)}>${icon('blatt', 24)}</button>`;
+// Kurve = Entwicklung, Blatt = Datenblatt (k = ganze Klasse, sonst Schüler-ID)
+const semIcons = (c, who) => (has(c, 'sport') ? `<button class="xib" aria-label="Entwicklung" ${A('nav', `c/${c.id}/ew/${who}`)}>${icon('kurve', 24)}</button>` : '') + `<button class="xib" aria-label="${who === 'k' ? 'Datenblätter' : 'Datenblatt'}" ${A('nav', `c/${c.id}/eb/${who}`)}>${icon('blatt', 24)}</button>`;
 const sexTxt = c => { const m = c.st.filter(s => s.s === 'M').length, w = c.st.length - m; return `${c.st.length} Schüler · ${m} M · ${w} W`; };
 
 function overlay(html, onClick) {
@@ -555,7 +576,7 @@ function Pool() {
 function ClassForm(c, tab) {
   ui.wkImp = false;
   if (!ui.form || ui.form.id !== (c ? c.id : null)) {
-    ui.form = c ? { id: c.id, name: c.name, jg: c.jg, year: c.year, kv: !!c.kv, subj: subjs(c).slice(), st: c.st.map(s => ({ ...s })) } : { id: null, name: '', jg: 5, year: selSY(), kv: false, subj: ['sport', 'geo'], st: [] };
+    ui.form = c ? { id: c.id, name: c.name, jg: c.jg, year: c.year, kv: !!c.kv, semi: !!c.semi, subj: subjs(c).slice(), st: c.st.map(s => ({ ...s })) } : { id: null, name: '', jg: 5, year: selSY(), kv: false, subj: ['sport', 'geo'], st: [] };
     ui.ce = c ? 'st' : 'cl';
   }
   if (tab) ui.ce = tab;
@@ -566,6 +587,8 @@ function ClassForm(c, tab) {
   if (ui.ce === 'cl') body = `<label>Klasse <input id="fname" value="${esc(f.name)}" placeholder="z. B. 3A"></label>
     <label>Jahrgang (Klasse) <select id="fjg">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${f.jg == n ? 'selected' : ''}>${n}. Klasse (${n + 4}. Schulstufe)</option>`).join('')}</select></label>
     <label>Schuljahr <select id="fyear">${syOpts(f.year).map(y => `<option value="${y}" ${y === f.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+    <h3>Zeugnis</h3>
+    <div class="zg">${[[0, 'Schulnachricht und Jahreszeugnis', 'Semesternote und Jahresnote, das ganze Jahr zählt'], [1, 'Semestriert', 'Jedes Semester hat eine eigene Note und zählt für sich']].map(([v, t, x]) => `<button type="button" class="${+!!f.semi === v ? 'on' : ''}" aria-pressed="${+!!f.semi === v}" ${A('ceSemi', v)}>${t}<small>${x}</small></button>`).join('')}</div>
     <div class="card"><label class="row chk"><input type="checkbox" id="fkv" ${f.kv ? 'checked' : ''}> Ich bin Klassenvorstand (KV) dieser Klasse</label></div>
     <h3>Fächer in dieser Klasse</h3>
     <div class="card">${ALLS.map(k => `<label class="row chk"><input type="checkbox" data-sub="${k}" ${f.subj.includes(k) ? 'checked' : ''}> ${SFULL[k]}</label>`).join('')}</div>`;
@@ -832,39 +855,43 @@ function Uebersicht(c) {
   const sm = sem(), u = ui.ue; if (!has(c, u.subj)) u.subj = subjs(c)[0]; const sts = c.st.filter(s => !u.sex || s.s === u.sex);
   const nm = s => `<div class="s1 lk${gxs(s)}" ${A('ueOpen', s.id)}>${esc(s.n)}</div>`;
   // Zeile „Durchschnitt“: nur ausgefüllte Felder der gezeigten Klasse, ohne Mittester:innen
-  const avRow = (all, cells) => `<div class="r av"><div class="s1">Durchschnitt</div><div class="s2">${fmt(mean(all.map(r => r.T != null ? r.T : r.L)))}</div><div class="c nl">${fmt(mean(all.map(r => r.L)))}</div><div class="c nl nz">${fmt(mean(all.map(r => r.M)))}</div>${cells}</div>`;
+  const avRow = (all, cells) => `<div class="r av"><div class="s1">Durchschnitt</div><div class="s2">${fmt(mean(all.map(r => r.T != null ? r.T : r.L)))}</div>${znAv()}<div class="c nl">${fmt(mean(all.map(r => r.L)))}</div><div class="c nl nz">${fmt(mean(all.map(r => r.M)))}</div>${cells}</div>`;
+  // Spalten für die eingetragenen Noten; Mittester:innen bekommen hier keine
+  const zc = znCols(c, sm), znH = zc.map(p => `<div class="c nn" style="background:${znPal(p)}">${c.semi ? `Note<br>${p}. Sem.` : p ? 'Semester-<br>note' : 'Jahres-<br>note'}</div>`).join('');
+  const znC = s => zc.map(p => { if (!c.st.includes(s)) return '<div class="nn"></div>'; const z = znOf(c, u.subj, p, s.id); return `<div class="nn"><button class="${z ? 'f' : ''}" aria-label="${znName(c, p)} ${esc(s.n)}${z ? ': ' + z.n : ' eintragen'}" ${A('znOpen', { k: u.subj, p, s: s.id })}>${z ? z.n : '+'}</button></div>`; }).join('');
+  const znAv = () => zc.map(p => `<div class="nn">${fmt(mean(sts.map(s => (znOf(c, u.subj, p, s.id) || {}).n)))}</div>`).join('');
   let head = '', body = '', mtBody = ''; const mtl = (c.mt || []).filter(s => !u.sex || s.s === u.sex);
   if (u.subj === 'sport') {
     const catsShown = CATS, pst = id => `style="--c:${PAL[id][0]};--d:${PAL[id][1]}"`;
-    head = `<div class="s1">Name</div><div class="s2">Gesamt</div><div class="c nl">Leist.</div><div class="c nl nz">Mitarb.</div>` + catsShown.map(k => u.exp === k.id ? dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => `<div class="c x kc op" ${pst(k.id)} ${A('ueExp', k.id)}>${esc(d.n)}</div>`).join('') : `<div class="c kc" ${pst(k.id)} ${A('ueExp', k.id)}>${esc(k.n)} ▾</div>`).join('');
+    head = `<div class="s1">Name</div><div class="s2">Gesamt</div>${znH}<div class="c nl">Leist.</div><div class="c nl nz">Mitarb.</div>` + catsShown.map(k => u.exp === k.id ? dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => `<div class="c x kc op" ${pst(k.id)} ${A('ueExp', k.id)}>${esc(d.n)}</div>`).join('') : `<div class="c kc" ${pst(k.id)} ${A('ueExp', k.id)}>${esc(k.n)} ▾</div>`).join('');
     const mkr = s => {
-      const r = sportAll(c, sm, s); const calc = sm ? r.r : sportCalc(c, 1, s);
+      const r = sportAll(c, sm, s), cats = sportCats(c, sm, s);
       const att = (c.att || {})[todayStr() + '|sport'] || {}; const bef = att[s.id] === 'bef';
       const cells = catsShown.map(k => {
-        if (u.exp === k.id) return dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => { const it = calc.cats[k.id].items.find(i => i.d.id === d.id); return `<div class="c x kc" ${pst(k.id)}>${it ? esc(it.v != null ? fmt(it.v) : it.txt) : '–'}</div>`; }).join('');
-        const cc = calc.cats[k.id]; if (k.id === 'sw') { const it = cc.items[0]; return `<div class="c g kc" ${pst(k.id)}>${it ? it.txt : '–'}</div>`; }
+        if (u.exp === k.id) return dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => { const its = cats[k.id].items.filter(i => i.d.id === d.id); return `<div class="c x kc" ${pst(k.id)}>${its.length ? '<span>' + its.map(i => { const x = esc(i.v != null ? fmt(i.v) : i.txt); return i.off ? `<i class="of">${x}</i>` : x; }).join(' · ') + '</span>' : '–'}</div>`; }).join('');
+        const cc = cats[k.id]; if (k.id === 'sw') return `<div class="c g kc" ${pst(k.id)}>${cc.txt || '–'}</div>`;
         return `<div class="c kc ${cc.mean == null ? 'g' : ''}" ${pst(k.id)}>${fmt(cc.mean)}</div>`;
       }).join('');
-      return `<div class="r">${nm(s)}<div class="s2">${r.T != null ? fmt(r.T) : r.L != null ? fmt(r.L) : '–'}</div><div class="c nl">${fmt(r.L)}</div><div class="c nl nz">${fmt(r.M)}</div>${cells}</div>`;
+      return `<div class="r">${nm(s)}<div class="s2">${r.T != null ? fmt(r.T) : r.L != null ? fmt(r.L) : '–'}</div>${znC(s)}<div class="c nl">${fmt(r.L)}</div><div class="c nl nz">${fmt(r.M)}</div>${cells}</div>`;
     };
     body = sts.map(mkr).join('');
     if (sts.length) {
-      const all = sts.map(s => sportAll(c, sm, s)), cs = sts.map((s, i) => (sm ? all[i].r : sportCalc(c, 1, s)).cats);
+      const all = sts.map(s => sportAll(c, sm, s)), cs = sts.map(s => sportCats(c, sm, s));
       body += avRow(all, catsShown.map(k => u.exp === k.id
-        ? dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => `<div class="c x kc" ${pst(k.id)}>${d.special === 'sw' ? '–' : fmt(mean(cs.map(x => { const it = x[k.id].items.find(i => i.d.id === d.id); return it ? it.v : null; })))}</div>`).join('')
+        ? dsFor(k.id, c.jg).filter(d => d.special !== 'bmi').map(d => `<div class="c x kc" ${pst(k.id)}>${d.special === 'sw' ? '–' : fmt(mean(cs.map(x => { return mean(x[k.id].items.filter(i => i.d.id === d.id && !i.off).map(i => i.v)); })))}</div>`).join('')
         : `<div class="c kc" ${pst(k.id)}>${k.id === 'sw' ? '–' : fmt(mean(cs.map(x => x[k.id].mean)))}</div>`).join(''));
     }
     mtBody = mtl.map(mkr).join('');
   } else {
     const ex = G(c, u.subj).ex.filter(e => e.type !== 'plus' && (!sm || e.sem === sm));
-    head = `<div class="s1">Name</div><div class="s2">Gesamt</div><div class="c nl">Leist.</div><div class="c nl nz">Mitarb.</div><div class="c">Plus</div>` + ex.map(e => `<div class="c x">${esc(e.title)}</div>`).join('');
-    body = sts.map(s => { const r = geoAll(c, sm, s, undefined, u.subj); return `<div class="r">${nm(s)}<div class="s2">${r.T != null ? fmt(r.T) : r.L != null ? fmt(r.L) : '–'}</div><div class="c nl">${fmt(r.L)}</div><div class="c nl nz">${fmt(r.M)}</div><div class="c">${r.r.plus || '–'}</div>${ex.map(e => `<div class="c x">${fmt(examGrade(e, s.id))}</div>`).join('')}</div>`; }).join('');
+    head = `<div class="s1">Name</div><div class="s2">Gesamt</div>${znH}<div class="c nl">Leist.</div><div class="c nl nz">Mitarb.</div><div class="c">Plus</div>` + ex.map(e => `<div class="c x">${esc(e.title)}</div>`).join('');
+    body = sts.map(s => { const r = geoAll(c, sm, s, undefined, u.subj); return `<div class="r">${nm(s)}<div class="s2">${r.T != null ? fmt(r.T) : r.L != null ? fmt(r.L) : '–'}</div>${znC(s)}<div class="c nl">${fmt(r.L)}</div><div class="c nl nz">${fmt(r.M)}</div><div class="c">${r.r.plus || '–'}</div>${ex.map(e => `<div class="c x">${fmt(examGrade(e, s.id))}</div>`).join('')}</div>`; }).join('');
     if (sts.length) body += avRow(sts.map(s => geoAll(c, sm, s, undefined, u.subj)), `<div class="c"></div>` + ex.map(e => `<div class="c x">${fmt(mean(sts.map(s => examGrade(e, s.id))))}</div>`).join(''));
   }
   return `${topBar('Übersicht', c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), 'c/' + c.id)}<main>
     ${semRow(semIcons(c, 'k'))}${subjs(c).length > 1 ? chips(ALLS.filter(k => has(c, k)).map(k => [k, SN[k]]), u.subj, 'ueSubj') : ''}${chips([['', 'Alle'], ['M', 'M'], ['W', 'W']], u.sex, 'ueSex')}
     <div class="tbl ue"><div class="uein"><div class="r hd">${head}</div>${body}${mtBody ? `<div class="uesep"><h3>Mittester:innen</h3></div><div class="r hd">${head}</div>${mtBody}` : ''}</div></div>
-    <p class="muted small">Gesamt = Gesamtvorschlag (mit Mitarbeit); ohne Mitarbeitsnote steht die Leistung. Name antippen öffnet die Person${u.subj === 'sport' ? ', Kategorie antippen zeigt die einzelnen Disziplinen' : ''}. Durchschnitt = Schnitt der angezeigten Personen, leere Felder zählen nicht. Strich = noch nichts eingetragen.</p>
+    <p class="muted small">${zc.length ? 'Plus oder Note antippen: Zeugnisnote eintragen, ändern und das Datum sehen. ' : ''}Gesamt = Gesamtvorschlag (mit Mitarbeit); ohne Mitarbeitsnote steht die Leistung. Name antippen öffnet die Person${u.subj === 'sport' ? ', Kategorie antippen zeigt die einzelnen Disziplinen' + (sm ? '' : ' (zwei Noten in einem Feld = 1. und 2. Semester, die graue zählt nicht)') : ''}. Durchschnitt = Schnitt der angezeigten Personen, leere Felder zählen nicht. Strich = noch nichts eingetragen.</p>
 </main>`;
 }
 
@@ -874,36 +901,41 @@ function ShowList(c) {
   return `${topBar('Herzeigen', c.name, 'c/' + c.id)}<main>${semBar()}<p class="muted">Eine Person wählen. Es wird nur diese Person angezeigt.</p>${tbl(c.st)}${c.mt && c.mt.length ? `<div style="height:18px"></div><h3>Mittester:innen</h3>${tbl(c.mt)}` : ''}</main>`;
 }
 function ShowStudent(c, sid) {
-  const s = stud(c, sid), sm = sem(), o = ui.show.open;
-  const sa = sportAll(c, sm, s);
-  const decide = v => half(v) ? '<div class="warn">bitte entscheiden (genau ,5)</div>' : '';
-  const toggle = k => A('showToggle', k);
-  // Mitarbeit aufklappen: Plus und Minus gesamt, darunter jeder Eintrag (nur ansehen)
-  const maBlock = (k, M) => {
-    const ok = 'ma_' + k, sems = (sm ? [sm] : [1, 2]).map(x => [x, pmOf(c, k, x, sid)]), cnt = sems.map(([, e]) => pmCount(e));
-    const sum = i => cnt.reduce((t, n) => t + n[i], 0);
-    const list = e => Object.keys(e).sort().reverse().map(d => `<div class="mze"><span class="mzdt"><b>${+d.slice(8, 10)}.${+d.slice(5, 7)}.</b><small>${wdOf(d)}</small></span><span class="mzpm ${e[d].v === '+' ? 'p' : 'm'}">${e[d].v === '+' ? '+' : '−'}</span><span class="mztx${e[d].n ? '' : ' e'}">${esc(e[d].n || 'ohne Notiz')}</span></div>`).join('') || '<p class="muted small">Noch kein Plus oder Minus.</p>';
-    return `<button class="arow mabig" aria-expanded="${!!o[ok]}" ${toggle(ok)}><span>Mitarbeit ${o[ok] ? '▴' : '▾'}</span><b>${fmt(M)}</b></button>${o[ok] ? `<div class="detail madet"><div class="mzs"><div class="p"><b>${sum(0)}</b><span>Plus</span></div><div class="m"><b>${sum(1)}</b><span>Minus</span></div></div>${sems.map(([x, e]) => (sm ? '' : `<h3>${x}. Semester</h3>`) + list(e)).join('')}</div>` : ''}`;
+  const s = stud(c, sid), sm = sem(), tabs = ui.show.tab = ui.show.tab || {}, sems = sm ? [sm] : [1, 2];
+  const decide = v => half(v) ? '<div class="warn ezw">Gesamt: bitte entscheiden (genau ,5)</div>' : '';
+  const none = t => `<p class="muted small">${t}</p>`;
+  const row = (n, sub, val, g, off) => `<div class="ezr${off ? ' off' : ''}"><div class="n">${n}${sub ? `<small>${sub}</small>` : ''}</div><div class="v">${val}</div><div class="g">${off && g ? `(${g})` : g}</div></div>`;
+  const tag = t => (t == null ? '' : ` <span class="tg ${t > 0 ? 'up' : t < 0 ? 'dn' : 'eq'}">${t > 0 ? '▲ besser' : t < 0 ? '▼ schlechter' : '= gleich'}</span>`);
+  // Datum der Eingabe; in der Ansicht „Jahr“ steht immer das Semester dabei
+  const day = (x, key) => { const d = (c.dts || {})[x + '|' + sid + '|' + key]; return sm ? (d ? fmtDate(d) : '') : d ? `${x}. Sem. · ${znDate(d)}` : x + '. Semester'; };
+  const sportList = () => { const cats = sportCats(c, sm, s);
+    return CATS.map(k => { const cc = cats[k.id]; if (!cc.items.length) return '';
+      return `<div class="ezc" style="--c:${PAL[k.id][0]}"><b>${k.n}</b><b>${k.id === 'sw' ? cc.txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => row(esc(i.d.n), day(i.sem, i.d.id) + tag(i.tr) + (i.off && i.tr !== 0 ? ` <span class=nw>${i.tr == null ? '· ' : ''}zählt nicht</span>` : ''), esc(i.txt) + (i.sub ? `<small class="lap">${esc(i.sub)}</small>` : ''), i.v != null ? fmt(i.v) : '', i.off)).join('');
+    }).join('') || none('Noch keine Werte.'); };
+  const examList = k => { const r = geoCalc(c, sm, s, undefined, k), its = r.items.slice().sort((a, b) => a.e.sem - b.e.sem);
+    return its.map(i => { const w = (i.e.r || {})[sid]; return row(esc(i.e.title), [esc(typeOf(i.e.type).n), day(i.e.sem, 'ex_' + i.e.id)].filter(Boolean).join(' · '), i.e.mode === 'pts' ? (w == null || w === '' ? '–' : esc(w)) + '/' + i.e.max : '', fmt(i.g)); }).join('')
+      + (r.plus ? row(`${r.plus} Plusaufgabe${r.plus > 1 ? 'n' : ''}`, '', '', '−' + (r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')) : '') || none('Noch keine Werte.'); };
+  const maList = k => { const es = sems.map(x => pmOf(c, k, x, sid)), sum = i => es.reduce((t, e) => t + pmCount(e)[i], 0);
+    const all = es.flatMap(e => Object.entries(e)).sort((a, b) => b[0].localeCompare(a[0]));
+    const g1 = sm ? null : maOf(c, k, 1, sid), g2 = sm ? null : maOf(c, k, 2, sid); // Jahr: beide Semesternoten, die neuere gilt
+    const run = g1 != null && g2 != null ? row('Note Mitarbeit', '1. Semester zählt nicht mehr', '', fmt(g1), 1) + row('Note Mitarbeit', `2. Semester${tag(Math.sign(g1 - g2))} gilt jetzt`, '', fmt(g2)) : '';
+    return run + `<div class="ezp"><span class="p">${sum(0)} Plus</span><span class="m">${sum(1)} Minus</span></div>` + (all.map(([d, e]) => `<div class="mze"><span class="mzdt"><b>${+d.slice(8, 10)}.${+d.slice(5, 7)}.</b><small>${wdOf(d)}</small></span><span class="mzpm ${e.v === '+' ? 'p' : 'm'}">${e.v === '+' ? '+' : '−'}</span><span class="mztx${e.n ? '' : ' e'}">${esc(e.n || 'ohne Notiz')}</span></div>`).join('') || none('Noch kein Plus oder Minus.')); };
+  const znRow = k => (c.st.includes(s) ? `<div class="zn2">${znAll(c).map(p => { const z = znOf(c, k, p, sid); return `<button style="background:${znPal(p)}" ${A('znOpen', { k, p, s: sid })}><span>${znName(c, p)}<small>${z ? znDate(z.d) : 'noch offen'}</small></span><i class="${z ? 'f' : ''}">${z ? z.n : '+'}</i></button>`; }).join('')}</div>` : '');
+  // Reiter: g = Gesamt (alles untereinander), l = Leistung, m = Mitarbeit
+  const block = k => {
+    const sp = k === 'sport', r = sp ? sportAll(c, sm, s) : geoAll(c, sm, s, undefined, k), [pl, pm] = getSplit(c, k), t = tabs[k] || 'g';
+    const tab = (id, v, n) => `<button class="${id}${t === id ? ' on' : ''}" aria-pressed="${t === id}" ${A('showTab', { k, t: id })}><b>${fmt(v)}</b><span>${n}</span></button>`;
+    const li = `<div class="ezh"><span class="n">${sp ? 'Übung' : 'Prüfung'}</span><span class="v">${sp ? 'Wert' : 'Punkte'}</span><span class="g">Note</span></div>` + (sp ? sportList() : examList(k));
+    const card = (n, v, h) => `<div class="ezb"><div class="ezt"><span>${n}</span><b>${fmt(v)}</b></div><div class="ezi">${h}</div></div>`;
+    return `<h2>${SN[k]}</h2><div class="ez"><div class="ezn">${tab('g', r.T, 'Gesamt')}${tab('l', r.L, `Leistung ${pl} %`)}${tab('m', r.M, `Mitarbeit ${pm} %`)}</div>${t === 'g'
+      ? znRow(k) + decide(r.T) + card('Leistung', r.L, li) + card('Mitarbeit', r.M, maList(k))
+      : `<div class="ezb on"><div class="ezi">${t === 'l' ? li : maList(k)}</div></div>`}</div>`;
   };
-  const sportCats = sm ? sa.r.cats : sportCalc(c, 1, s).cats;
-  const gBlock = k => { const ga = geoAll(c, sm, s, undefined, k), ok = 'gl' + (k === 'geo' ? '' : '_' + k);
-    return `<h2>${SN[k]}</h2>
-    <div class="card"><button class="arow" ${toggle(ok)}><span>Leistung ${o[ok] ? '▴' : '▾'}</span><b>${fmt(ga.L)}</b></button>
-      ${o[ok] ? `<div class="detail">${ga.r.items.map(i => `<div class="dl"><span>${esc(i.e.title)} <small>${esc(typeOf(i.e.type).n)}</small>${dtl(c, i.e.sem, sid, 'ex_' + i.e.id)}</span><b>${i.e.mode === 'pts' ? esc((i.e.r || {})[sid] ?? '–') + '/' + i.e.max + ' → ' : ''}${fmt(i.g)}</b></div>`).join('')}${ga.r.plus ? `<div class="dl"><span>${ga.r.plus} Plusaufgabe${ga.r.plus > 1 ? 'n' : ''}</span><b>−${(ga.r.plus * db.cfg.geo.plus).toFixed(1).replace('.', ',')}</b></div>` : ''}</div>` : ''}
-      ${maBlock(k, ga.M)}
-      <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(ga.T)}</b></div>${decide(ga.T)}
-      <p class="muted small">${getSplit(c, k)[0]} % Leistung · ${getSplit(c, k)[1]} % Mitarbeit</p></div>`; };
-  const sBlock = () => `<h2>Sport</h2>
-    <div class="card"><button class="arow" ${toggle('sl')}><span>Leistung ${o.sl ? '▴' : '▾'}</span><b>${fmt(sa.L)}</b></button>
-      ${o.sl ? `<div class="detail">${(sm ? [sm] : [1, 2]).map(x => { const cats = sm ? sportCats : sportCalc(c, x, s).cats; const body = CATS.map(k => { const cc = cats[k.id]; if (!cc.items.length) return ''; return `<div class="dl cat kc" style="--c:${PAL[k.id][0]}"><span>${k.n}</span><b>${k.id === 'sw' ? cc.items[0].txt : fmt(cc.mean)}</b></div>` + cc.items.map(i => `<div class="dl${i.pizza ? ' pizza' : ''}"><span>${esc(i.d.n)}${dtl(c, x, sid, i.d.id)}</span><b>${esc(i.txt)}${i.v != null ? ' · ' + fmt(i.v) : ''}${i.sub ? `<small class="lap">${esc(i.sub)}</small>` : ''}</b></div>`).join(''); }).join(''); return (sm ? '' : `<h3>${x}. Semester</h3>`) + (body || '<p class="muted small">Noch keine Werte.</p>'); }).join('')}</div>` : ''}
-      ${maBlock('sport', sa.M)}
-      <div class="dl big tot"><span>Gesamtvorschlag</span><b>${fmt(sa.T)}</b></div>${decide(sa.T)}
-      <p class="muted small">${getSplit(c, 'sport')[0]} % Leistung · ${getSplit(c, 'sport')[1]} % Mitarbeit</p></div>`;
   const sj = ui.show.subj; let keys = ALLS.filter(k => has(c, k)); if (sj && keys.includes(sj)) keys = [sj];
   return `${topBar(s.n, c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), `c/${c.id}/show`, true)}<main>
     ${semRow(semIcons(c, sid))}
     <h2>Notiz</h2><div class="card"><textarea id="snote" data-sid="${esc(sid)}" rows="3" placeholder="z. B. Elterngespräch, Besonderheiten …" style="width:100%">${esc(s.note || '')}</textarea></div>
-    ${keys.map(k => (k === 'sport' ? sBlock() : gBlock(k))).join('')}
+    ${keys.map(block).join('')}
     <p class="muted small">Gewichtung der Disziplinen und Kategorien: gleich gewichtet. Rundung bei ,5 entscheidest du.</p></main>`;
 }
 
@@ -969,5 +1001,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.71</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.79</p></main>`;
 }
