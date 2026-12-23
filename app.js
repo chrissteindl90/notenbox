@@ -296,8 +296,8 @@ const znPal = p => (p ? PAL.sem : PAL.jahr)[0];
 const half = v => v != null && fmt(v).endsWith(',5');
 
 /* ---------- UI Hilfen ---------- */
-function topBar(title, sub, back, hist) {
-  return `<header class="top">${back != null ? `<button class="bk" ${hist ? A('goBack', back) : A('nav', back)}>‹</button>` : ''}<div class="tt"><div class="sub">${esc(sub || '')}</div><h1>${esc(title)}</h1></div><img class="mini" src="icons/icon-192.png" alt=""><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>`;
+function topBar(title, sub, back) {
+  return `<header class="top">${back != null ? `<button class="bk" ${A('up')} aria-label="Zurück">‹</button>` : ''}<div class="tt"><div class="sub">${esc(sub || '')}</div><h1>${esc(title)}</h1></div><button class="lgo" ${A('nav', '')} aria-label="Zur Startseite"><img class="mini" src="icons/icon-192.png" alt=""></button><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>`;
 }
 const chips = (arr, sel, act, extra) => `<div class="chips">${arr.map(([v, l, pal]) => `<button class="chip ${pal ? 'pc ' : ''}${String(v) === String(sel) ? 'on' : ''}" ${pal ? `style="--c:${pal[0]};--d:${pal[1]}"` : ''} ${A(act, Object.assign({ v }, extra || {}))}>${esc(l)}</button>`).join('')}</div>`;
 const semBar = () => chips([[1, '1. Semester', PAL.sem], [2, '2. Semester', PAL.sem], ...((hashCls() || {}).semi ? [] : [[0, 'Jahr', PAL.jahr]])], sem(), 'setSem');
@@ -363,15 +363,68 @@ function openKeypad(o) {
 
 /* ---------- Router ---------- */
 const ui = { cm: null, as: { mode: 'year', from: '', to: '', sid: null }, att: { date: todayStr(), subj: 'sport', tab: 'in' }, sport: { cat: 'kf', disc: null }, ue: { subj: 'sport', sex: '', exp: null }, show: { open: {}, subj: null }, wz: { sex: 'M', cat: 'kf', disc: null, jg: null }, tur: 'B', turG: '', form: null };
-const nav = p => { location.hash = '#/' + p; };
-// Verlauf der besuchten Bildschirme (für „‹“ = wirklich einen Bildschirm zurück)
-const _rs = [location.hash || '#/'];
-window.addEventListener('hashchange', () => {
-  const h = location.hash || '#/'; if (_rs.length > 1 && _rs[_rs.length - 2] === h) _rs.pop(); else if (_rs[_rs.length - 1] !== h) _rs.push(h);
-  render(); window.scrollTo(0, 0);
+// Zurück heißt immer: eine Ebene nach oben. Darum liegt im Verlauf des Browsers nie der Klickweg, sondern nur der Weg
+// Startseite › Klasse › … › aktueller Bildschirm (_st). So tun „‹“ und die Zurück-Taste des Handys dasselbe.
+let _st = ['#/'], _want = null, _hold = false;
+const _top = () => _st[_st.length - 1];
+// übergeordneter Bildschirm; bei mehreren möglichen zählt der, über den man gekommen ist (Übersicht, „Fehlt noch“)
+function parentOf(h) {
+  const p = h.slice(2).split('/').filter(Boolean), up = (...l) => '#/' + l.join('/');
+  if (p[0] === 'pool' || (p[0] === 'wk' && !p[1])) return _top() === h ? '#/' : _top();
+  if (p[0] === 'wk') { const t = (db.wk || []).find(x => x.id === p[1]); return p[2] && !(t && t.kind === 'tour' && !t.started) ? up('wk', p[1]) : up('wk'); }
+  if (p[0] !== 'c' || !p[2]) return '#/';
+  const c = ['c', p[1]], r = p[2], via = (a, b) => (_st.includes(up(...c, a)) ? up(...c, a) : up(...c, b));
+  if (['fehlt', 'stopp', 't8', 'cooper', 'shuttle', 'swim100', 'bmi', 'kfh'].includes(r)) return up(...c, 'sport');
+  if (['tur', 'sw', 'spv'].includes(r)) return via('fehlt', 'sport');
+  if (r === 'shinfo') return up(...c, 'shuttle');
+  if (r === 'bef') return up(...c, 'att');
+  if (r === 'ebv') return up(...c, 'eb', p[3]);
+  if (r === 'ew' && p[4]) return up(...c, 'ew', p[3]);
+  if (r === 'ew' || r === 'eb') return p[3] && p[3] !== 'k' ? up(...c, 'show', p[3]) : up(...c, 'ue');
+  if (r === 'show' && p[3]) return via('ue', 'show');
+  if (r === 'ma' && p[4]) return up(...c, 'ma', p[3]);
+  if (isG(r) && p[3]) return up(...c, r);
+  return up(...c);
+}
+const chainOf = h => { const i = _st.indexOf(h); return h === '#/' ? ['#/'] : i >= 0 ? _st.slice(0, i + 1) : chainOf(parentOf(h)).concat(h); };
+const _put = (l, how) => { _st = l; history[how]({ st: l }, '', l[l.length - 1]); };
+const _show = () => { render(); window.scrollTo(0, 0); };
+// im Verlauf zurückspringen; kommt vom Browser nichts, den Eintrag direkt ersetzen
+function _go(n, h) {
+  const w = _want = { h }; history.go(n);
+  setTimeout(() => { if (_want !== w) return; _want = null; _put(chainOf(w.h), 'replaceState'); _show(); }, 1000);
+}
+const nav = p => {
+  const h = '#/' + (p || ''); if (_want) { _want.h = h; return; }
+  const t = chainOf(h); let k = 0; while (k < t.length && k < _st.length && t[k] === _st[k]) k++;
+  if (k < _st.length && (k === t.length || k < _st.length - 1)) return _go(Math.max(k, 1) - _st.length, h);
+  for (let i = k; i < t.length; i++) _put(t.slice(0, i + 1), i === k && k < _st.length ? 'replaceState' : 'pushState');
+  setTimeout(_show, 0);
+};
+// offenes Fenster oder Unteransicht im selben Bildschirm: zuerst das schließen
+const _layer = () => [...document.querySelectorAll('.ov, .dly')].pop() || (/\/att$/.test(_top()) && ui.att.tab === 'out' && ui.as.sid ? 'sid' : null);
+function _closeLayer() {
+  const l = _layer(); if (!l) return; if (l === 'sid') { ui.as.sid = null; return _show(); }
+  const x = l.querySelector('[data-x="close"]'); if (x) x.click(); else l.remove();
+}
+const goUp = () => { if (_want) return; if (_layer()) return _closeLayer(); if (_st.length > 1) _go(-1, _st[_st.length - 2]); };
+// Einstieg über eine Adresse (Neuladen, Lesezeichen): Ebenen darüber ergänzen
+function _enter() {
+  const h = location.hash || '#/', s = history.state && history.state.st;
+  if (Array.isArray(s) && s[s.length - 1] === h) { _st = s; return; }
+  _st = ['#/']; const t = chainOf(h); t.forEach((x, i) => _put(t.slice(0, i + 1), i ? 'pushState' : 'replaceState'));
+}
+try { history.scrollRestoration = 'manual'; } catch (e) { }
+_enter();
+window.addEventListener('popstate', e => {
+  if (_hold) { _hold = false; if (location.hash === _top()) return _closeLayer(); }
+  const s = e.state && e.state.st;
+  if (!s) { _want = null; _enter(); return _show(); }
+  if (_want) { const h = _want.h; _want = null; _st = s; if (_top() === h) _show(); else nav(h.slice(2)); return; }
+  // Zurück-Taste bei offenem Fenster: Bildschirm behalten, nur das Fenster schließen
+  if (s.length < _st.length && _layer()) { _hold = true; history.forward(); return; }
+  _st = s; _show();
 });
-// zurück: einen Schritt im Verlauf, sonst (z. B. nach Neuladen) zum angegebenen Ziel
-const goBack = (target, only) => { const prev = _rs[_rs.length - 2]; if (prev && (!only || prev === '#/' + only)) history.back(); else if (only) location.replace('#/' + (target || '')); else nav(target || ''); };
 function render() {
   const p = (location.hash || '#/').slice(2).split('/').filter(Boolean);
   let h;
@@ -774,7 +827,7 @@ function Swim(c, sid) {
 }
 function bmiHtml(c, s, o) {
   const b = bmiOf(o); if (b == null) return '<span class="muted">–</span>';
-  const [k, l] = bmiCat(b, ageOf(c, s), s.s); return `<b>${fmt(b)}</b><span class="bc bc-${k}">${l}</span>`;
+  const [k, l] = bmiCat(b, ageOf(c, s), s.s); return `<b>${fmt(b)}</b><span class="bmc bmc-${k}">${l}</span>`;
 }
 function Bmi(c) {
   const sp = S(c, sem() || 1);
@@ -1001,5 +1054,5 @@ function Settings() {
     <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.79</p></main>`;
+    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.82</p></main>`;
 }

@@ -53,6 +53,7 @@ function examForm(c, e) {
 
 const actions = {
   nav: p => nav(p),
+  up: () => goUp(),
   setSem: ({ v }) => { db.ui.sem = +v; save(); ueKeep(render); },
   attSubj: ({ v }) => { ui.att.subj = v; ui.as.sid = null; render(); },
   attTab: ({ v }) => { ui.att.tab = v; ui.as.sid = null; render(); },
@@ -148,7 +149,7 @@ const actions = {
     if (Object.keys(m).length) stamp(c, sm, s, 'ge_pkt'); else { delete sp.turR[s]; if (!(sp.rate[s] || {}).ge_pkt) unstamp(c, sm, s, 'ge_pkt'); }
     save(); render();
   },
-  turNext: sid => { const c = curClass(), n = turNext(c, sid); if (n) location.replace(`#/c/${c.id}/tur/${n.id}`); },
+  turNext: sid => { const c = curClass(), n = turNext(c, sid); if (n) nav(`c/${c.id}/tur/${n.id}`); },
   turTick: ({ s, k }) => befAsk(curClass(), s, 'ge_pkt', null, () => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.tur[s] = sp.tur[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'ge_pkt'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'ge_pkt'); } save(); render(); }),
   swTick: ({ s, k }) => befAsk(curClass(), s, 'sw_check', null, () => { const c = curClass(), sp = S(c, sem() || 1); const o = sp.sw[s] = sp.sw[s] || {}; if (o[k]) { delete o[k]; if (!Object.keys(o).length) unstamp(c, sem() || 1, s, 'sw_check'); } else { o[k] = 1; stamp(c, sem() || 1, s, 'sw_check'); } save(); render(); }),
   newExam: id => examForm(cls(id), null),
@@ -159,7 +160,7 @@ const actions = {
     g.plus = Math.max(0, +val('gwplus') || 0);
     let n = 0, tot = 0; db.classes.forEach(c => GK.filter(q => has(c, q)).forEach(q => c.st.forEach(s => { const a = geoCalc(c, 0, s, old, q).L, b = geoCalc(c, 0, s, g, q).L; if (a != null) { tot++; if (Math.abs(a - b) > 0.049) n++; } })));
     if (n && !confirm(`Mit der neuen Gewichtung ändern sich ${n} von ${tot} Leistungsnoten (alle Klassen). Übernehmen?`)) return;
-    db.cfg.geo = g; save(); toast('Gespeichert'); history.back();
+    db.cfg.geo = g; save(); toast('Gespeichert'); goUp();
   },
   editExam: ({ c, e }) => examForm(cls(c), G(cls(c)).ex.find(x => x.id === e)),
   delExam: ({ c, e }) => { const cc = cls(c), k = gkey(); undoable('Leistung gelöscht', () => { G(cc, k).ex = G(cc, k).ex.filter(x => x.id !== e); save(); nav(`c/${c}/${k}`); }); },
@@ -194,7 +195,7 @@ const actions = {
       preview: vals => { const n = vals.length ? num(vals[0]) : null; return (n == null ? '' : n < 1 || n > 5 ? '<span class="warn">Note zwischen 1 und 5</span> ' : `Mitarbeit <b>${fmt(n)}</b> · `) + `<span class="muted">bisher ${p} Plus, ${mi} Minus</span>`; },
       next: () => {
         const n = c.st[c.st.findIndex(x => x.id === s) + 1]; if (!n) return toast('Das war die letzte Person');
-        if (location.hash === `#/c/${c.id}/ma/${subj}/${s}`) location.replace(`#/c/${c.id}/ma/${subj}/${n.id}`);
+        if (location.hash === `#/c/${c.id}/ma/${subj}/${s}`) nav(`c/${c.id}/ma/${subj}/${n.id}`);
         actions.maEnter({ s: n.id, subj });
       },
       onSave: vals => { const n = vals.length ? num(vals[0]) : null; if (n == null || isNaN(n)) { delete m[sm][s]; unstamp(c, sm, s, 'ma_' + subj); } else { m[sm][s] = Math.min(5, Math.max(1, n)); stamp(c, sm, s, 'ma_' + subj); } save(); } });
@@ -842,9 +843,9 @@ Object.assign(actions, {
   tpCopy: async () => { const r = ui.tp.res; const txt = r.teams.map((tm, i) => (r.mode === 'lg' ? 'Gruppe ' : 'Team ') + (i + 1) + ': ' + tm.map(x => x.s.n).join(', ')).join('\n'); try { await navigator.clipboard.writeText(txt); toast('Kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } }
 });
 
-/* Easter Egg: Logo zwinkert */
+/* Easter Egg: Logo zwinkert (auf der Startseite, sonst führt es dorthin) */
 document.addEventListener('click', e => {
-  const im = e.target.closest && e.target.closest('img.mini'); if (!im || im.__w) return;
+  const im = e.target.closest && e.target.closest('img.mini'); if (!im || im.__w || im.closest('.lgo')) return;
   const r = im.getBoundingClientRect(), W = r.width, cx = .804 * W, cy = .455 * W, R = .108 * W;
   const o = document.createElement('div'); o.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${W}px;height:${W}px;pointer-events:none;z-index:60`;
   o.innerHTML = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}"><circle cx="${cx}" cy="${cy}" r="${R}" fill="#14539a"/><path d="M${cx - .085 * W} ${cy + .02 * W} Q${cx} ${cy - .1 * W} ${cx + .085 * W} ${cy + .02 * W}" fill="none" stroke="#ffb066" stroke-width="${Math.max(2, .035 * W)}" stroke-linecap="round"/></svg>`;
@@ -931,7 +932,7 @@ Object.assign(actions, {
   sndStop: () => { if (_sndNow) { try { _sndNow.stop(); } catch (e) { } _sndNow = null; } sndMark(null); }
 });
 
-Object.assign(actions, { goBack: t => goBack(t) });
+
 
 /* ---- Klug und Fit: Eingabehilfe zum Abtippen (alphabetisch, je Messwert eine Liste) ---- */
 const KFH = [['bmi_h', 'Größe (cm)'], ['bmi_w', 'Gewicht (kg)'], ['kf_20', '20-m-Sprint'], ['kf_sw', 'Standweitsprung'], ['kf_kz', 'Klimmzüge'], ['kf_bum', 'Bumerang-Lauf'], ['kf_lauf', '8-Min-Lauf']];
@@ -1312,7 +1313,7 @@ Object.assign(actions, {
     const P = ui.pool, tg = P.target, l = db.pool.list.filter(x => P.sel.includes(x.id)); let n = 0;
     if (tg.t === 'form') { l.forEach(p => { if (!ui.form.st.some(x => x.n === p.n && (x.b || '') === (p.b || ''))) { ui.form.st.push({ id: uid(), n: p.n, s: p.s, b: p.b || '' }); n++; } }); ui.form.st.sort(cmpSt); }
     else { n = plAdd(cls(tg.cid), l, 'mt'); save(); }
-    P.target = null; P.sel = []; toast(n + ' übernommen'); history.back();
+    P.target = null; P.sel = []; toast(n + ' übernommen'); goUp();
   },
   mtDel: id => { const c = curClass(), s = (c.mt || []).find(x => x.id === id); if (!s || !confirm(`${s.n} als Mittester:in entfernen? Die Ergebnisse dieser Person werden ebenfalls gelöscht.`)) return; c.mt = c.mt.filter(x => x.id !== id); [1, 2].forEach(m => { const sp = S(c, m); ['res', 'rate', 'bmi', 'tur', 'sw'].forEach(k => { if (sp[k]) delete sp[k][id]; }); }); save(); render(); }
 });
@@ -1532,7 +1533,7 @@ Object.assign(actions, {
     c.rng = c.rng || []; let r = c.rng.find(x => x.id === f.id); if (!r) c.rng.push(r = { id: uid(), subj: 'sport' });
     Object.assign(r, { sid: f.sid, from: f.from, to: f.to, st: f.st }); if (f.ar) r.ar = f.ar.slice(); else delete r.ar;
     if (f.n.trim()) r.n = f.n.trim(); else delete r.n;
-    ui.bf = null; ui.befOk = {}; save(); toast('Gespeichert'); goBack(`c/${c.id}/att`);
+    ui.bf = null; ui.befOk = {}; save(); toast('Gespeichert'); nav(`c/${c.id}/att`);
   }
 });
 
@@ -1679,7 +1680,7 @@ Object.assign(actions, {
     ids.forEach(id => attAdd(c, w.sm, id, w.did, (w.val && w.val[id]) || swRaw(d, w.fin[id]), w.day)); save();
     const D = ui.swD && ui.swD.cid === c.id && ui.swD.did === w.did ? ui.swD : { cid: c.id, did: w.did, done: [] }; D.done = [...new Set(D.done.concat(ids))]; D.sel = []; ui.swD = again ? D : null;
     ui.sw = null; swSave(); toast(ids.length + (ids.length === 1 ? ' Zeit' : ' Zeiten') + ' übernommen');
-    if (again) { render(); window.scrollTo(0, 0); } else { ui.sport.cat = d.k; ui.sport.disc = d.id; goBack(`c/${c.id}/sport`, `c/${c.id}/sport`); }
+    if (again) { render(); window.scrollTo(0, 0); } else { ui.sport.cat = d.k; ui.sport.disc = d.id; nav(`c/${c.id}/sport`); }
   }
 });
 // 100 m Freistil: gleiche Rückfrage nach der letzten Person
@@ -1808,7 +1809,7 @@ const KFT = [['kf_20', 'Schnelligkeit', 1], ['kf_sw', 'Sprungkraft', 0], ['kf_kz
 const KFL = [['fleißig üben!', '#c43d34', '#f8dedb'], ['bitte üben!', '#e0812b', '#fce8d3'], ['passabel', '#d9b100', '#fbf2c4'], ['gut', '#86b03c', '#e8f2d3'], ['super', '#2f8a4d', '#d3ecd9']];
 const KFN = '#14539a', KFI = '#16202b', KFM = '#52606e';
 const kfOpt = () => Object.assign({ art: 'a', bd: 1, k: 1, y: 1, net: 0, ln: 0, gp: 1, gm: 1, gy: 1 }, db.cfg.kfb);
-const kfArt = (c, who) => { const a = has(c, 'sport') ? kfOpt().art : 'a'; return a === 'g' && who !== 'k' ? 'k' : a; };
+const kfArt = (c, who) => { const a = has(c, 'sport') ? kfOpt().art : 'a'; return who === 'k' ? a : { g: 'k', l: 'e' }[a] || a; };
 const kfSx = s => (s.s === 'W' ? 'W' : 'M');
 const kfCut = (id, sx, jg) => { const t = discOf(id).t[sx]; let j = jg; while (j > 1 && !t[j]) j--; return t[j].map(Number); };
 const kfPts = (id, sx, jg, v) => { const c = kfCut(id, sx, jg), lo = c[0] < c[3], M = (c[1] + c[2]) / 2, z = (lo ? M - v : v - M) / Math.abs(c[2] - c[1]); return Math.max(1, Math.min(5, z > 0.5 ? 2.5 + 2 * z : z < -0.5 ? 3.5 + 2 * z : 3 + z)); };
@@ -1921,16 +1922,76 @@ function kfClass(c, sm, o) {
 // Seiten für Ansicht und Druck, je nach gewähltem Blatt
 function ebPages(c, who) {
   const a = kfArt(c, who), sm = sem(), W = ebWho(c, who); if (a === 'a') return W.map(s => ebSheet(c, s, sm, ebOpt(), ui.ebPriv));
+  if (a === 'e') return W.flatMap(s => eaSheets(c, s, sm)); if (a === 'l') return eaList(c, sm);
   const o = kfOpt(); if (a === 'g') return kfClass(c, sm, o); const avg = kfAvg(c, sm); return W.flatMap(s => kfSheets(c, s, sm, o, avg));
 }
 const kfHas = (c, s) => kfAny(kfNow(c, s, sem()));
 function kfMenu(c, who, sw) {
   const a = kfArt(c, who), G = who === 'k', o = kfOpt(), k = (x, t, sub) => sw('kf:' + x, t, o[x], sub), pc = (v, l, p) => `<button class="chip pc ${a === v ? 'on' : ''}" aria-pressed="${a === v}" style="--c:${p[0]};--d:${p[1]}" ${A('ebArt', v)}>${l}</button>`;
-  const pick = has(c, 'sport') ? `<h3>Welches Blatt?</h3>${G ? `<div class="chips">${pc('a', 'Allgemein', PAL.sport)}</div><div class="chips">${pc('k', 'Klug und Fit einzeln', PAL.kf)}${pc('g', 'Klug und Fit gesamt', PAL.kf)}</div>` : `<div class="chips">${pc('a', 'Allgemein', PAL.sport)}${pc('k', 'Klug und Fit', PAL.kf)}</div>`}` : '';
+  const pick = has(c, 'sport') ? `<h3>Welches Blatt?</h3>${G ? `<div class="chips">${pc('a', 'Allgemein', PAL.sport)}</div><div class="chips">${pc('k', 'Klug und Fit einzeln', PAL.kf)}${pc('g', 'Klug und Fit gesamt', PAL.kf)}</div><div class="chips">${pc('e', 'Auswahl einzeln', PAL.koo)}${pc('l', 'Auswahl gesamt', PAL.koo)}</div>` : `<div class="chips wrap">${pc('a', 'Allgemein', PAL.sport)}${pc('k', 'Klug und Fit', PAL.kf)}${pc('e', 'Eigene Auswahl', PAL.koo)}</div>`}` : '';
   const opts = a === 'g' ? k('gp', 'Punkte', 'Tabelle mit allen Personen') + k('gm', 'Messwerte', 'eigene Seite') + k('gy', 'Frühere Schuljahre', 'wenn Werte vorhanden sind') : k('bd', 'Körperdaten', 'Größe, Gewicht und BMI') + k('k', 'Durchschnitt der Klasse', 'nur Punkte, keine Namen') + k('y', 'Frühere Schuljahre', 'wenn Werte vorhanden sind') + k('net', 'Netz', 'zusätzliche Seite zu den Balken') + k('ln', 'Leere Zeilen für das Gespräch');
   return { a, pick, opts };
 }
 Object.assign(actions, { ebArt: v => { db.cfg.kfb = Object.assign(kfOpt(), { art: v }); save(); render(); } });
+
+/* ---------- Eigene Auswahl: Einzelblatt und Gesamtliste mit angehakten Übungen ---------- */
+// db.cfg.eba: on = angehakte Übungen, k = Werte der Mitschüler:innen, a = Durchschnitt der Klasse
+const eaOpt = () => Object.assign({ on: [], k: 0, a: 0 }, db.cfg.eba);
+const EAC = ['#bfe0c8', '#dfeecb', '#f7efc3', '#f9dfc4', '#f3c9c3'], EAL = ['#cfe8d6', '#e6f1d5', '#faf3cd', '#fae3cb', '#f5d0ca'], EAN = ['Nicht genügend', 'Genügend', 'Befriedigend', 'Gut', 'Sehr gut'];
+const eaG = v => Math.max(1, Math.min(5, Math.round(v)));
+const eaDe = t => String(t).replace(' 🍕', '').replace(/(\d)\.(\d)/g, '$1,$2');
+const eaNm = d => (d.special === 'bmi' ? 'Größe, Gewicht, BMI' : d.special === 'tur' ? 'Gerätturnen' : d.n);
+// Werte einer Person je Übung; bei „Jahr“ zählt wie überall der bessere
+function eaVals(c, s, sm) {
+  const b = kfNow(c, s, sm).bm, C = sportCats(c, sm, s), o = {}; if (b) o.kf_bmi = { txt: `${kfKg(b.h)} cm · ${kfKg(b.w)} kg · BMI ${kfDe(b.b)}`, bm: b };
+  CATS.forEach(k => C[k.id].items.forEach(i => { if (!i.off) o[i.d.id] = { txt: eaDe(i.txt), v: i.v, raw: i.raw }; })); return o;
+}
+const eaCats = (c, V) => CATS.map(k => ({ k, ds: dsFor(k.id, c.jg).filter(d => V.some(v => v[d.id])) })).filter(x => x.ds.length);
+const eaHas = (c, s) => { const v = eaVals(c, s, sem()); return eaOpt().on.some(id => v[id]); };
+function eaMenu(c, who, sw) {
+  const s = who === 'k' ? null : stud(c, who), o = eaOpt(), sm = sem(), V = (s ? [s] : c.st).map(x => eaVals(c, x, sm)), K = eaCats(c, V), n = K.reduce((a, x) => a + x.ds.filter(d => o.on.includes(d.id)).length, 0);
+  if (!K.length) return `<p class="muted">${sm ? `Im ${sm}. Semester` : 'In diesem Schuljahr'} sind noch keine Werte eingetragen.</p>`;
+  return `<h3 class="eah">Welche Werte?<small>${n ? n + ' ausgewählt' : 'bitte anhaken'}</small></h3>${K.map(({ k, ds }) => { const m = ds.filter(d => o.on.includes(d.id)).length, all = m === ds.length; return `<div class="eac"><div class="eak" style="background:${PAL[k.id][0]}"><b>${k.n}</b><span>${m} von ${ds.length}</span><button aria-label="${k.n}: ${all ? 'keine' : 'alle'}" ${A('eaAll', { ids: ds.map(d => d.id), on: !all })}>${all ? 'Keine' : 'Alle'}</button></div>${ds.map(d => { const on = o.on.includes(d.id); return `<button class="ear${on ? ' on' : ''}" role="checkbox" aria-checked="${on}" ${A('eaSel', d.id)}><i>${on ? '✓' : ''}</i><span>${esc(eaNm(d))}</span><small>${esc(s ? V[0][d.id].txt : V.filter(v => v[d.id]).length + ' von ' + V.length)}</small></button>`; }).join('')}</div>`; }).join('')}
+    ${kfArt(c, who) === 'e' ? `<h3>Vergleich mit der Klasse</h3><div class="card">${sw('ea:k', 'Werte der Mitschüler:innen', o.k, 'graue Punkte, ohne Namen')}${sw('ea:a', 'Durchschnitt der Klasse', o.a, 'gestrichelte Linie mit Ø')}</div>` : ''}`;
+}
+Object.assign(actions, {
+  eaSel: id => { const o = eaOpt(); o.on = o.on.includes(id) ? o.on.filter(x => x !== id) : o.on.concat(id); db.cfg.eba = o; save(); render(); },
+  eaAll: ({ ids, on }) => { const o = eaOpt(); o.on = o.on.filter(x => !ids.includes(x)).concat(on ? ids : []); db.cfg.eba = o; save(); render(); }
+});
+const eaHead = (n, sub, x) => `<header><div><h1>${esc(n)}</h1><p>${esc(sub)}</p></div><p>${x || ''}Stand ${fmtDate(todayStr())}</p></header>`;
+const eaSub = (c, sm) => `Sport · ${sm ? sm + '. Semester' : 'Schuljahr'} ${c.year || curSY()}`;
+// Platz auf der Notenskala: fünf gleich breite Felder von 5 bis 1
+const eaPos = v => { const g = eaG(v); return ((5 - g) + (g === 1 ? 0.5 : Math.min(1, Math.max(0, (g + 0.4 - v) / 0.8)))) / 5; };
+function eaSheets(c, s, sm) {
+  const o = eaOpt(), v = eaVals(c, s, sm), ds = eaCats(c, [v]).flatMap(x => x.ds).filter(d => o.on.includes(d.id)), cmp = o.k || o.a, V = cmp ? c.st.filter(x => x !== s).map(x => eaVals(c, x, sm)) : [], W = 718, w = W / 5, TX = '#16202b', MU = '#52606e';
+  const bars = ds.filter(d => v[d.id].v != null), txt = ds.filter(d => v[d.id].v == null), pages = [], MX = 850; let pg = null, h = 0;
+  bars.map(d => [d, 56]).concat(txt.map(d => [d, 32])).forEach(([d, x]) => { if (!pg || h + x > MX) { pages.push(pg = { b: [], t: [] }); h = 0; } h += x; pg[x === 56 ? 'b' : 't'].push(d); });
+  return pages.map((P, pi) => {
+    const n = P.b.length, H = n ? Math.min(84, Math.floor((MX - P.t.length * 32) / n)) : 0, b = Math.min(34, H - 33), r = Math.min(6, b / 5), T = n ? 30 : 0, X = z => eaPos(z) * W; let any = 0, anyA = 0;
+    const row = (d, i) => {
+      const y = T + i * H, m = y + 25 + b / 2, i0 = v[d.id], kl = V.map(z => z[d.id] && z[d.id].v).filter(z => z != null), ok = kl.length >= 2, av = o.a && ok ? mean(own(s) ? kl.concat(i0.v) : kl) : null, L = [[], [], []];
+      const dots = o.k && ok ? kl.slice().sort((p, q) => p - q).map(z => { any = 1; const x = X(z); let l = [0, 1, 2].find(l => L[l].every(q => Math.abs(q - x) >= 2 * r - 1)); if (l == null) l = L.map((a, j) => [Math.min(...a.map(q => Math.abs(q - x))), j]).sort((p, q) => q[0] - p[0])[0][1]; L[l].push(x); return `<circle cx="${x.toFixed(1)}" cy="${(m + [0, -1, 1][l] * (2 * r - 1.5)).toFixed(1)}" r="${r}" fill="#8a97a5" stroke="#fff" stroke-width="1.2"/>`; }).join('') : ''; if (av != null) anyA = 1;
+      const ax = av == null ? 0 : X(av).toFixed(1), al = (c1, c2, q) => `<line x1="${ax}" x2="${ax}" y1="${y + 22}" y2="${y + 28 + b}" stroke="${c1}" stroke-width="${c2}" ${q || ''}/>`;
+      return `<text x="0" y="${y + 17}" font-size="19" font-weight="700" fill="${TX}">${esc(eaNm(d))}</text><text x="${W}" y="${y + 17}" text-anchor="end" font-size="17" fill="${TX}"><tspan font-weight="700">${esc(i0.txt)} · Note ${fmt(i0.v)}</tspan>${av != null ? `<tspan fill="${MU}" font-size="15" dx="12">Ø ${fmt(av)}</tspan>` : ''}</text>${EAC.map((q, j) => `<rect x="${(4 - j) * w + 1}" y="${y + 25}" width="${w - 2}" height="${b}" rx="4" fill="${q}"/>`).join('')}${dots}${av != null ? al('#fff', 5) + al(TX, 2.2, 'stroke-dasharray="5 2.5"') : ''}<circle cx="${X(i0.v).toFixed(1)}" cy="${m}" r="${Math.min(11, b / 2 - 2)}" fill="${TX}" stroke="#fff" stroke-width="2.5"/>`;
+    };
+    const own = x => c.st.includes(x), rows = P.b.map(row).join(''), svg = n ? `<svg class="ea-s" width="${W}" height="${T + n * H}">${EAN.map((t, j) => `<text x="${j * w + w / 2}" y="12" text-anchor="middle" font-size="14.5" font-weight="600" fill="${MU}">${t}</text>`).join('')}${rows}</svg>` : '';
+    const leg = any || anyA ? `<p class="ea-lg"><span><i style="background:${TX}"></i>${esc(s.n)}</span>${any ? '<span><i style="background:#8a97a5"></i>andere in der Klasse, ohne Namen</span>' : ''}${anyA ? `<span><svg width="4" height="16"><line x1="2" x2="2" y1="0" y2="16" stroke="${TX}" stroke-width="2.2" stroke-dasharray="5 2.5"/></svg>Durchschnitt der Klasse</span>` : ''}</p>` : '';
+    return `<div class="eb-a4"><div class="eb-in">${eaHead(s.n, `${s.k || c.name} · ${eaSub(c, sm)}`, pages.length > 1 ? `Seite ${pi + 1} von ${pages.length}<br>` : '')}${leg}${svg}${P.t.map(d => `<div class="ea-t"><b>${esc(eaNm(d))}</b><span>${esc(v[d.id].txt)}</span></div>`).join('')}</div></div>`;
+  });
+}
+// Ganze Klasse: bis 10 Spalten Hochformat, darüber Querformat, ab 17 Spalten weitere Seiten
+function eaList(c, sm) {
+  const on = eaOpt().on, V = c.st.map(s => eaVals(c, s, sm)), cols = eaCats(c, V).flatMap(({ k, ds }) => ds.filter(d => on.includes(d.id)).flatMap(d => (d.special === 'bmi' ? [['Größe', 'cm', 'h', 0], ['Gewicht', 'kg', 'w', 0], ['BMI', '', 'b', 1]].map(([n, u, f, z]) => ({ k, n, u, t: x => (x.bm ? (z ? kfDe(x.bm[f]) : kfKg(x.bm[f])) : ''), a: L => { const m = mean(L.map(x => x.bm && x.bm[f])); return m == null ? '' : z ? kfDe(m) : kfDe(m, 0); }, d }))
+    : [{ k, d, n: eaNm(d).replace(' (230 m)', ''), u: d.special === 'tur' ? (V.some(x => x[d.id] && x[d.id].raw != null) ? 'Punkte' : '') : d.fmt === 'shuttle' ? '' : d.fmt === 'time' ? 'min' : d.rate || d.pf ? '' : ewU(d), g: 1, t: x => { if (d.pf) return x.txt === d.pf.l[0] ? '✓' : '✗'; if (d.special === 'sw') return x.txt.split(' + ').map(z => z[0]).join('+'); if (d.special === 'tur' && x.raw == null || d.lv && x.txt.length > 9) return ''; const u = d.special === 'tur' ? 'P' : d.u; return u && x.txt.endsWith(' ' + u) ? x.txt.slice(0, -u.length - 1) : x.txt; }, a: L => { const m = d.fmt === 'shuttle' ? null : mean(L.map(x => x.raw)); return m == null ? '' : ewFmt(d, m); } }])));
+  const q = cols.length > 10, mx = q ? 16 : 10, N = Math.ceil(cols.length / mx), per = Math.ceil(cols.length / N), pages = []; for (let i = 0; i < cols.length; i += per) pages.push(cols.slice(i, i + per));
+  const rh = Math.max(14, Math.min(q ? 24 : 31, Math.floor((q ? 460 : 770) / (c.st.length + 1)))), fs = Math.min(q ? 12.5 : 13.5, rh * 0.72);
+  return pages.map((C, pi) => {
+    const G = []; C.forEach(x => { const l = G[G.length - 1]; if (l && l.k === x.k) l.n++; else G.push({ k: x.k, n: 1 }); });
+    const em = v => (v == null ? '' : `<em>${fmt(v)}</em>`), body = c.st.map((s, i) => `<tr><td${s.n.length > 17 ? ` style="font-size:${Math.max(8, fs * 17 / s.n.length).toFixed(1)}px"` : ''}>${esc(s.n)}</td>${C.map(x => { const z = V[i][x.d.id]; if (!z) return '<td class="no">–</td>'; const t = x.t(z); return `<td${t.length > 6 ? ' class="eax"' : ''}${x.g && z.v != null ? ` style="background:${EAL[eaG(z.v) - 1]}"` : ''}>${esc(t)}${x.g ? em(z.v) : ''}</td>`; }).join('')}</tr>`).join('');
+    const ft = C.map(x => { const L = V.map(z => z[x.d.id]).filter(Boolean); return `<td>${esc(x.a(L))}${x.g ? em(mean(L.map(z => z.v))) : ''}</td>`; }).join('');
+    return `<div class="eb-a4${q ? ' eaq' : ''}"><div class="ea-in">${eaHead(c.name, eaSub(c, sm), pages.length > 1 ? `Seite ${pi + 1} von ${pages.length}<br>` : '')}<table class="ea-l" style="font-size:${fs}px;--rh:${rh}px"><tr class="h"><td></td>${G.map(x => `<td colspan="${x.n}" style="background:${PAL[x.k.id][0]}">${x.n === 1 ? { kf: 'K+F', la: 'Leicht.', ge: 'Turnen', sw: 'Schw.', ko: 'Kond.', koo: 'Koord.', sp: 'Spiel' }[x.k.id] : x.k.n}</td>`).join('')}</tr><tr class="u"><td>Name</td>${C.map(x => `<td><div><span>${esc(x.n)}${x.u ? ` <small>${esc(x.u)}</small>` : ''}</span></div></td>`).join('')}</tr>${body}<tr class="f"><td>Durchschnitt</td>${ft}</tr></table><p class="ea-lg n">${EAL.map((x, i) => `<span><i style="background:${x}"></i>Note ${i + 1}</span>`).join('')}${C.some(x => x.d.special === 'sw') ? '<span>F = Fahrten, A = Allround, H = Helfer</span>' : ''}</p></div></div>`;
+  });
+}
 
 /* ---------- Allgemeines Datenblatt ---------- */
 function ebSheet(c, s, sm, o, priv) {
@@ -1971,32 +2032,34 @@ function ebSheet(c, s, sm, o, priv) {
 function ebFit(root) {
   root.querySelectorAll('.eb-in').forEach(e => { for (let z = 1; z > 0.44; z -= 0.04) { e.style.width = (718 / z).toFixed(1) + 'px'; e.style.transform = z === 1 ? '' : `scale(${z.toFixed(2)})`; if (e.classList.contains('kf-in')) { e.style.minHeight = ''; if (e.offsetHeight * z <= 1038) { e.style.minHeight = (1036 / z).toFixed(1) + 'px'; break; } } else if (e.offsetHeight * z <= 1038) break; } });
 }
-const ebWho = (c, who) => (who === 'k' ? c.st.filter(s => !(ui.ebNo || []).includes(s.id)) : [stud(c, who)].filter(Boolean)).filter(s => kfArt(c, who) !== 'k' || kfHas(c, s));
+const ebWho = (c, who) => (who === 'k' ? c.st.filter(s => !(ui.ebNo || []).includes(s.id)) : [stud(c, who)].filter(Boolean)).filter(s => ebHas(c, who, s));
+// Klug-und-Fit-Blatt und eigene Auswahl nur für Personen mit passenden Werten
+const ebHas = (c, who, s) => { const a = kfArt(c, who); return a === 'k' ? kfHas(c, s) : a !== 'e' || eaHas(c, s); };
 function Eb(c, who) {
   const s = who === 'k' ? null : stud(c, who); if (who !== 'k' && !s) return ShowList(c);
   if (ui.ebW !== c.id + who) { ui.ebW = c.id + who; ui.ebPriv = 0; ui.ebNo = []; }
   const o = ebOpt(), W = ebWho(c, who), ew = ebEwList(c, s ? [s] : c.st), sm = sem(), own = !s || c.st.includes(s);
   const sw = (k, t, on, sub) => `<button class="xswt" role="switch" aria-checked="${!!on}" ${A('ebT', k)}><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><i class="${on ? 'on' : ''}"></i></button>`;
-  const KF = kfMenu(c, who, sw), g = KF.a === 'g', none = KF.a !== 'a' && !(s ? [s] : c.st).some(x => kfHas(c, x)), off = (g ? !none : W.length) ? '' : 'disabled';
-  return `${topBar(KF.a === 'g' ? 'Gesamtansicht' : s ? 'Datenblatt' : 'Datenblätter', (s ? s.n + ' · ' : '') + c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), s ? `c/${c.id}/show/${who}` : `c/${c.id}/ue`, true)}<main>${semBar()}${KF.pick}
-    <h3>Was soll drauf?</h3><div class="card">${KF.a !== 'a' ? KF.opts : `${ALLS.filter(k => has(c, k)).map(k => sw('s:' + k, 'Noten ' + SN[k], !o.off.includes(k))).join('')}${sw('ma', 'Mitarbeit', o.ma, 'Anzahl Plus und Minus')}${o.ma ? sw('no', 'Notizen zur Mitarbeit', o.no, o.no ? 'stehen wörtlich am Blatt' : 'nur die Anzahl steht am Blatt') : ''}${own ? sw('att', 'Anwesenheit', o.att) : ''}${ew.length ? sw('ew', 'Entwicklung', o.ew) + (o.ew ? `<label class="xsel"><select id="ebewd" aria-label="Übung für die Entwicklung"><option value="">Übung mit den meisten Schuljahren</option>${ew.map(d => `<option value="${d.id}" ${o.ewd === d.id ? 'selected' : ''}>${esc(d.n)}</option>`).join('')}</select></label>` : '') : ''}${sw('priv', 'Meine private Notiz', ui.ebPriv, 'normalerweise aus, damit sie privat bleibt')}${sw('ln', 'Leere Zeilen für das Gespräch', o.ln)}`}</div>
-    ${none ? `<p class="muted small xq">${sm ? `Im ${sm}. Semester` : 'In diesem Schuljahr'} sind noch keine Klug-und-Fit-Werte eingetragen.${sm ? ' Werte aus beiden Semestern zeigt „Jahr“.' : ''}</p>` : KF.a !== 'a' || ew.length || !has(c, 'sport') ? '' : '<p class="muted small xq">Die Entwicklung kommt dazu, sobald es Werte aus zwei Schuljahren gibt.</p>'}
+  const KF = kfMenu(c, who, sw), ea = KF.a === 'e' || KF.a === 'l', g = KF.a === 'g' || KF.a === 'l', none = KF.a !== 'a' && !(s ? [s] : c.st).some(x => (ea ? eaHas : kfHas)(c, x)), off = (g ? !none : W.length) ? '' : 'disabled';
+  return `${topBar(g ? 'Gesamtansicht' : s ? 'Datenblatt' : 'Datenblätter', (s ? s.n + ' · ' : '') + c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), s ? `c/${c.id}/show/${who}` : `c/${c.id}/ue`, true)}<main>${semBar()}${KF.pick}
+    ${ea ? eaMenu(c, who, sw) : `<h3>Was soll drauf?</h3><div class="card">${KF.a !== 'a' ? KF.opts : `${ALLS.filter(k => has(c, k)).map(k => sw('s:' + k, 'Noten ' + SN[k], !o.off.includes(k))).join('')}${sw('ma', 'Mitarbeit', o.ma, 'Anzahl Plus und Minus')}${o.ma ? sw('no', 'Notizen zur Mitarbeit', o.no, o.no ? 'stehen wörtlich am Blatt' : 'nur die Anzahl steht am Blatt') : ''}${own ? sw('att', 'Anwesenheit', o.att) : ''}${ew.length ? sw('ew', 'Entwicklung', o.ew) + (o.ew ? `<label class="xsel"><select id="ebewd" aria-label="Übung für die Entwicklung"><option value="">Übung mit den meisten Schuljahren</option>${ew.map(d => `<option value="${d.id}" ${o.ewd === d.id ? 'selected' : ''}>${esc(d.n)}</option>`).join('')}</select></label>` : '') : ''}${sw('priv', 'Meine private Notiz', ui.ebPriv, 'normalerweise aus, damit sie privat bleibt')}${sw('ln', 'Leere Zeilen für das Gespräch', o.ln)}`}</div>`}
+    ${ea ? '' : none ? `<p class="muted small xq">${sm ? `Im ${sm}. Semester` : 'In diesem Schuljahr'} sind noch keine Klug-und-Fit-Werte eingetragen.${sm ? ' Werte aus beiden Semestern zeigt „Jahr“.' : ''}</p>` : KF.a !== 'a' || ew.length || !has(c, 'sport') ? '' : '<p class="muted small xq">Die Entwicklung kommt dazu, sobald es Werte aus zwei Schuljahren gibt.</p>'}
     <button class="btn" ${A('nav', `c/${c.id}/ebv/${who}`)} ${off}>${g ? 'Gesamtansicht ansehen' : s ? 'Blatt ansehen' : `${W.length} ${W.length === 1 ? 'Blatt' : 'Blätter'} ansehen`}</button><button class="btn sec" ${A('ebPrint', who)} ${off}>Drucken oder als PDF speichern</button>
-    ${s || g ? '' : `<h3>Für wen?</h3><div class="row"><button class="btn sec" ${A('ebAll', 1)}>Alle</button><button class="btn sec" ${A('ebAll', 0)}>Keiner</button></div><div class="card">${c.st.map(x => { const on = W.includes(x); return KF.a === 'k' && !kfHas(c, x) ? `<div class="arow kf-no"><span>${esc(x.n)}</span><small>keine Werte</small></div>` : `<button class="arow ${on ? 'on' : ''}" aria-pressed="${on}" ${A('ebSel', x.id)}><span>${esc(x.n)}</span><b>${on ? '✓' : ''}</b></button>`; }).join('')}</div>`}</main>`;
+    ${s || g ? '' : `<h3>Für wen?</h3><div class="row"><button class="btn sec" ${A('ebAll', 1)}>Alle</button><button class="btn sec" ${A('ebAll', 0)}>Keiner</button></div><div class="card">${c.st.map(x => { const on = W.includes(x); return !ebHas(c, who, x) ? `<div class="arow kf-no"><span>${esc(x.n)}</span><small>keine Werte</small></div>` : `<button class="arow ${on ? 'on' : ''}" aria-pressed="${on}" ${A('ebSel', x.id)}><span>${esc(x.n)}</span><b>${on ? '✓' : ''}</b></button>`; }).join('')}</div>`}</main>`;
 }
 function EbView(c, who) {
-  const W = ebWho(c, who), P = ebPages(c, who), g = kfArt(c, who) === 'g';
-  setTimeout(() => { const r = document.querySelector('.ebv'); if (!r) return; ebFit(r); const z = r.clientWidth / 794; r.querySelectorAll('.eb-pg').forEach(p => { p.style.height = 1123 * z + 'px'; p.firstElementChild.style.transform = `scale(${z})`; }); }, 0);
+  const W = ebWho(c, who), P = ebPages(c, who), g = 'gl'.includes(kfArt(c, who));
+  setTimeout(() => { const r = document.querySelector('.ebv'); if (!r) return; ebFit(r); r.querySelectorAll('.eb-pg').forEach(p => { const q = p.firstElementChild.classList.contains('eaq'), z = r.clientWidth / (q ? 1123 : 794); p.style.height = (q ? 794 : 1123) * z + 'px'; p.firstElementChild.style.transform = `scale(${z})`; }); }, 0);
   return `${topBar(g ? 'Gesamtansicht' : W.length === 1 ? 'Datenblatt' : 'Datenblätter', c.name + (P.length > 1 ? ` · ${P.length} Seiten` : ''), `c/${c.id}/eb/${who}`, true)}<main><button class="btn" ${A('ebPrint', who)}>Drucken oder als PDF speichern</button><div class="ebv">${P.map(h => `<div class="eb-pg">${h}</div>`).join('')}</div></main>`;
 }
 Object.assign(actions, {
-  ebT: k => { if (k === 'priv') { ui.ebPriv = ui.ebPriv ? 0 : 1; return render(); } if (k.startsWith('kf:')) { const q = kfOpt(), x = k.slice(3); q[x] = q[x] ? 0 : 1; db.cfg.kfb = q; save(); return render(); } const o = ebOpt(); if (k.startsWith('s:')) { const x = k.slice(2); o.off = o.off.includes(x) ? o.off.filter(y => y !== x) : o.off.concat(x); } else o[k] = o[k] ? 0 : 1; db.cfg.eb = o; save(); render(); },
+  ebT: k => { if (k.startsWith('ea:')) { const q = eaOpt(), x = k.slice(3); q[x] = q[x] ? 0 : 1; db.cfg.eba = q; save(); return render(); } if (k === 'priv') { ui.ebPriv = ui.ebPriv ? 0 : 1; return render(); } if (k.startsWith('kf:')) { const q = kfOpt(), x = k.slice(3); q[x] = q[x] ? 0 : 1; db.cfg.kfb = q; save(); return render(); } const o = ebOpt(); if (k.startsWith('s:')) { const x = k.slice(2); o.off = o.off.includes(x) ? o.off.filter(y => y !== x) : o.off.concat(x); } else o[k] = o[k] ? 0 : 1; db.cfg.eb = o; save(); render(); },
   ebAll: v => { ui.ebNo = v ? [] : curClass().st.map(s => s.id); render(); },
   ebSel: id => { const n = ui.ebNo || []; ui.ebNo = n.includes(id) ? n.filter(x => x !== id) : n.concat(id); render(); },
   ebPrint: who => {
-    const c = curClass(), a = kfArt(c, who), W = ebWho(c, who); if (a !== 'g' && !W.length) return; const t = document.createElement('div'); t.className = 'eb-ms';
-    t.innerHTML = ebPages(c, who).join(''); document.body.appendChild(t); ebFit(t); const h = t.innerHTML; t.remove();
-    const ti = document.title; document.title = (a === 'a' ? '' : 'Klug und Fit ') + (a === 'g' ? c.name : W.length === 1 ? 'Datenblatt ' + W[0].n : 'Datenblätter ' + c.name); window.addEventListener('afterprint', () => { document.title = ti; }, { once: true }); wkPrint(h, false);
+    const c = curClass(), a = kfArt(c, who), W = ebWho(c, who); if (a !== 'g' && a !== 'l' && !W.length) return; const t = document.createElement('div'); t.className = 'eb-ms';
+    const H = ebPages(c, who); if (!H.length) return; t.innerHTML = H.join(''); document.body.appendChild(t); ebFit(t); const h = t.innerHTML; t.remove();
+    const ti = document.title; document.title = (a === 'k' || a === 'g' ? 'Klug und Fit ' : '') + (a === 'g' ? c.name : a === 'l' ? 'Gesamtansicht ' + c.name : W.length === 1 ? 'Datenblatt ' + W[0].n : 'Datenblätter ' + c.name); window.addEventListener('afterprint', () => { document.title = ti; }, { once: true }); wkPrint(h, a === 'l' && h.includes('eb-a4 eaq'));
   }
 });
 document.addEventListener('change', e => { if (e.target.id === 'ebewd') { const o = ebOpt(); o.ewd = e.target.value; db.cfg.eb = o; save(); } });

@@ -45,7 +45,7 @@ function wkList(l) {
 }
 function WkHome() {
   const l = wkL().slice().sort((a, b) => b.created - a.created);
-  return `${topBar('Wettkämpfe', 'Tools', ui.wkBack || '', 1)}<main>
+  return `${topBar('Wettkämpfe', 'Tools', '')}<main>
     <button class="btn" ${A('wkNewMenu')}>+ Neuer Wettkampf</button>
     ${l.length ? wkList(l) : '<p class="muted">Noch kein Wettkampf angelegt. Starte mit „Neuer Wettkampf“ – es gibt fertige Vorlagen.</p>'}
   </main>`;
@@ -585,7 +585,7 @@ function Wk(p) {
 }
 function wkDebounceSave() { clearTimeout(window.__wks); window.__wks = setTimeout(wkSave, 400); }
 Object.assign(actions, {
-  wkOpen: id => { ui.wkBack = 'c/' + id; nav('wk'); },
+  wkOpen: id => { nav('wk'); },
   wkNewMenu: () => {
     const tpl = db.wkTpl || [];
     const ov = overlay(`<h2>Neuer Wettkampf</h2>${WK_TPL.map(([h, l]) => `<h3>${h}</h3>${l.map(([n], i) => `<button class="arow" data-k="${h}|${i}"><span>${esc(n)}</span><b>›</b></button>`).join('')}`).join('')}
@@ -617,7 +617,7 @@ Object.assign(actions, {
       if (t.started && t.matches.some(m => m.w) && !confirm('Es gibt schon Ergebnisse. Neu auslosen und alle Ergebnisse löschen?')) return;
       wkBuild(t);
     }
-    if (/\/setup$/.test(location.hash)) { const prev = _rs[_rs.length - 2]; if (prev === '#/wk/' + id) history.back(); else location.replace('#/wk/' + id); } else nav('wk/' + id);
+    nav('wk/' + id);
   },
   wkDel: id => { if (!confirm('Diesen Wettkampf mit allen Ergebnissen löschen?')) return; undoable('Wettkampf gelöscht', () => { db.wk = wkL().filter(t => t.id !== id); save(); nav('wk'); }); },
   wkSaveTpl: id => { const t = wkT(id); const name = prompt('Name der Vorlage:', t.title); if (!name) return; (db.wkTpl = db.wkTpl || []).push({ id: uid(), name, kind: t.kind, cfg: JSON.parse(JSON.stringify(t.cfg)) }); wkSave(); toast('Vorlage gespeichert'); },
@@ -626,7 +626,7 @@ Object.assign(actions, {
   wkSex: ({ v }) => { WKU.sex = v; render(); },
   wkMatch: ({ t, m }) => wkMatchSheet(t, m),
   wkBeamer: id => { try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); } catch (e) { } try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) { } nav('wk/' + id + '/beamer'); },
-  wkBeamerOff: id => { try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } goBack('wk/' + id, 'wk/' + id); },
+  wkBeamerOff: id => { try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } nav('wk/' + id); },
   wkBTab: ({ v, t }) => { WKU.tab['b' + t] = v; render(); },
   wkOrg: id => { const t = wkT(id), tour = t.kind === 'tour';
     const items = tour ? [['setup', 'Einstellungen / neu auslosen'], ['pt', 'Turnierbaum drucken'], ['xl', 'Excel'], ['help', 'Anleitung']] : [['setup', 'Einrichten'], ['pl', 'Eintragungsliste drucken'], ['pr', 'Ergebnisse drucken'], ['xl', 'Excel'], ['help', 'Anleitung']];
