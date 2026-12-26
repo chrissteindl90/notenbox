@@ -1058,5 +1058,5 @@ function Settings() {
     <button class="btn sec" ${A('restore')}>Sicherung einspielen (Excel- oder Datendatei)</button>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Version 8.0</p></main>`;
+    <p class="muted small">Notenbox · Version 8.1</p></main>`;
 }

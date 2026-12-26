@@ -109,28 +109,36 @@ async function odReturn(ret) {
 
 /* --- OneDrive (Microsoft Graph) --- */
 async function odApi(url, o = {}) {
-  const at = await odAt(); let r;
-  try { r = await fetch(url, { cache: 'no-store', ...o, headers: { Authorization: 'Bearer ' + at, ...(o.headers || {}) } }); } catch (e) { throw odErr('net'); }
+  const at = await odAt(), w = ({ POST: 'Hochladen', PATCH: 'Umbenennen', DELETE: 'Aufräumen' })[o.method] || 'Lesen'; let r;
+  try { r = await fetch(url, { cache: 'no-store', ...o, headers: { Authorization: 'Bearer ' + at, ...(o.headers || {}) } }); } catch (e) { throw odErr('net', w + ' nicht möglich'); }
   if (r.status === 401) { OD.at = null; if (!o.again) return odApi(url, { ...o, again: 1 }); throw odErr('login'); }
   if (r.ok || [404, 409, 412].includes(r.status)) return r;
-  if (r.status === 429 || (r.status >= 500 && r.status !== 507)) throw odErr('net');
-  throw odErr('graph', r.status === 507 ? 'Dein OneDrive ist voll.' : r.status === 403 ? 'OneDrive verweigert den Zugriff (403). Prüf in den API-Berechtigungen, ob Files.ReadWrite.AppFolder eingetragen ist.' : 'OneDrive meldet einen Fehler (' + r.status + ').');
+  let c = ''; try { c = (await r.clone().json()).error.code; } catch (e) { }
+  if (r.status === 429 || (r.status >= 500 && r.status !== 507)) { // vorübergehend: einmal kurz warten und noch einmal
+    if (!o.retry) { await new Promise(ok => setTimeout(ok, 2000)); return odApi(url, { ...o, retry: 1 }); }
+    throw odErr('net', `${w}: ${r.status} ${c}`);
+  }
+  throw odErr('graph', r.status === 507 ? 'Dein OneDrive ist voll.' : r.status === 403 ? 'OneDrive verweigert den Zugriff (403 ' + c + '). Prüf in den API-Berechtigungen, ob Files.ReadWrite.AppFolder eingetragen ist.' : `OneDrive meldet einen Fehler (${w}: ${r.status} ${c}).`);
 }
-const odMeta = async n => { const r = await odApi(`${OD.graph}:/${n}?$select=id,name,eTag,size,@microsoft.graph.downloadUrl`); if (r.status === 404) return null; if (!r.ok) throw odErr('net'); return r.json(); };
+const odBad = (r, w) => odErr('net', w + ': ' + r.status);
+// ohne $select: mit $select kann die Download-Adresse in der Antwort fehlen
+const odMeta = async n => { const r = await odApi(`${OD.graph}:/${n}`); if (r.status === 404) return null; if (!r.ok) throw odBad(r, 'Lesen'); return r.json(); };
 async function odDown(m) {
-  let r; try { r = await fetch(m['@microsoft.graph.downloadUrl'], { cache: 'no-store' }); } catch (e) { throw odErr('net'); }
-  if (!r.ok) throw odErr('net');
+  const u = m['@microsoft.graph.downloadUrl'] || m['@content.downloadUrl']; let r = null;
+  if (u) try { r = await fetch(u, { cache: 'no-store' }); } catch (e) { }
+  if (!r || !r.ok) r = await odApi(`${OD.graph}:/${m.name}:/content`);
+  if (!r.ok) throw odBad(r, 'Laden');
   let j; try { j = await r.json(); } catch (e) { } if (!j || j.f !== 'notenbox-od' || !j.d) throw odErr('graph', 'Die Datei in OneDrive ist beschädigt oder keine Notenbox-Sicherung. Es wurde nichts verändert.'); return j;
 }
 // Hochladen nur, wenn die Datei noch die bekannte ist (etag) bzw. noch nicht existiert (etag leer); sonst null
 async function odUp(n, env, etag) {
   const r = await odApi(`${OD.graph}:/${n}:/createUploadSession`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(etag ? { 'If-Match': etag } : {}) }, body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': etag ? 'replace' : 'fail' } }) });
-  if (r.status === 409 || r.status === 412) return null; if (!r.ok) throw odErr('net');
+  if (r.status === 409 || r.status === 412) return null; if (!r.ok) throw odBad(r, 'Hochladen');
   const u = (await r.json()).uploadUrl, body = new TextEncoder().encode(JSON.stringify(env)), step = 320 * 1024 * 12; let q;
   for (let i = 0; i < body.length; i += step) {
     const e = Math.min(i + step, body.length);
-    try { q = await fetch(u, { method: 'PUT', headers: { 'Content-Range': `bytes ${i}-${e - 1}/${body.length}` }, body: body.subarray(i, e) }); } catch (x) { throw odErr('net'); }
-    if (q.status === 409 || q.status === 412) return null; if (!q.ok) throw odErr('net');
+    try { q = await fetch(u, { method: 'PUT', headers: { 'Content-Range': `bytes ${i}-${e - 1}/${body.length}` }, body: body.subarray(i, e) }); } catch (x) { throw odErr('net', 'Hochladen nicht möglich'); }
+    if (q.status === 409 || q.status === 412) return null; if (!q.ok) throw odBad(q, 'Hochladen');
   }
   const m = await q.json(); return m.eTag ? m : odMeta(n);
 }
@@ -190,6 +198,8 @@ function odApply(d) {
 }
 // Wie oft: 0 = kurz nach jeder Änderung, sonst Abstand in Tagen, -1 = nur von Hand (gilt für alle Geräte)
 const OD_F = [[0, 'nach jeder Änderung'], [1, 'einmal am Tag'], [7, 'einmal pro Woche'], [-1, 'nur von Hand']];
+// „net“ heißt nur dann „kein Internet“, wenn der Browser wirklich offline ist; sonst steht dabei, was OneDrive gemeldet hat
+const odNet = d => (!navigator.onLine ? 'Keine Internetverbindung.' : 'Die Verbindung zu OneDrive klappt gerade nicht' + (d && d !== 'net' ? ` (${d})` : '') + '.');
 const odNach = () => (odF() < 0 ? 'Bitte später noch einmal sichern.' : 'Die Sicherung wird von selbst nachgeholt.');
 const odF = () => +db.cfg.odF || 0;
 const odDue = () => { const f = odF(), l = odSt().last; if (f < 0) return false; if (!f || !l) return true; const d = new Date(l); d.setHours(0, 0, 0, 0); return Date.now() - d >= f * 864e5; };
@@ -199,15 +209,15 @@ async function odRun(o = {}) {
   const auto = !o.manual && !o.pick; if (!odSt().on || (auto && (odSt().need || !odDue()))) return;
   if (odBusy) { if (!auto) odMore = o; return; }
   odBusy = true; clearTimeout(odT); odT = null; if (o.manual || o.pick) { ui.odB = 'Wird in OneDrive gesichert …'; odDraw(); }
-  const go = async () => { for (let i = 0; i < 4; i++) if (await odStep(o)) return; throw odErr('net'); };
+  const go = async () => { for (let i = 0; i < 4; i++) if (await odStep(o)) return; throw odErr('net', 'Abgleich noch nicht fertig'); };
   try {
     if (navigator.locks) await navigator.locks.request('notenbox.od', go); else await go();
-    if (!odWait) odSet({ need: null, err: null, last: Date.now() });
+    if (!odWait) odSet({ need: null, err: null, errD: null, last: Date.now() });
   } catch (e) {
     const c = e.od || 'graph';
     if (c === 'conf') { odSet({ need: 'conf', err: null }); if (o.manual) setTimeout(() => odAsk(e.info), 0); }
     else if (c === 'login' || c === 'pw') odSet({ need: c, err: null });
-    else { odSet({ err: c === 'net' ? 'net' : e.od ? e.message : 'Unerwarteter Fehler: ' + e.message }); if (!e.od) console.error(e); }
+    else { odSet({ errD: c === 'net' && e.message !== 'net' ? e.message : null, err: c === 'net' ? 'net' : e.od ? e.message : 'Unerwarteter Fehler: ' + e.message }); if (!e.od) console.error(e); }
   }
   odBusy = false; ui.odB = null; odDraw(); if (odMore) { const m = odMore; odMore = null; return odRun(m); }
 }
@@ -276,7 +286,7 @@ function odAsk(i) {
 // Passwort: beim ersten Gerät festlegen, bei jedem weiteren eingeben
 async function odSetup() {
   let m, env; ui.odB = 'OneDrive wird geprüft …'; ui.odE = null; render();
-  try { m = await odMeta(OD.file); env = m ? await odDown(m) : null; } catch (e) { ui.odB = null; if (e.od === 'login') odSet({ need: 'login' }); else ui.odE = e.od === 'net' ? 'Keine Verbindung zu OneDrive. Bitte versuch es noch einmal.' : e.message; return render(); }
+  try { m = await odMeta(OD.file); env = m ? await odDown(m) : null; } catch (e) { ui.odB = null; if (e.od === 'login') odSet({ need: 'login' }); else ui.odE = e.od === 'net' ? odNet(e.message) + ' Bitte versuch es noch einmal.' : e.message; return render(); }
   ui.odB = null; render(); env ? odPwEnter(env) : odPwNew();
 }
 const odUse = async (key, salt, it) => { await odPut('key', { key, salt, it }); odSet({ on: 1, need: null }); };
@@ -319,7 +329,7 @@ function odNeed(st) {
   if (st.need === 'login') return odWarn('Microsoft möchte, dass du dich neu anmeldest. Bis dahin wird nur auf diesem Gerät gespeichert. Gibt es dein Konto nicht mehr, trenn OneDrive unten und sichere von Hand.', 'Neu anmelden', 'odLogin');
   else if (!st.on || st.need === 'pw') return odWarn(st.on ? 'Das Passwort der Sicherung wird gebraucht.' : 'Du bist angemeldet. Jetzt fehlt noch das Passwort für die Sicherung.', 'Weiter', 'odSetup');
   else if (st.need === 'conf') return odWarn('Hier und in OneDrive stehen verschiedene Angaben. Es wird nichts überschrieben, bis du entscheidest.', 'Ansehen und entscheiden', 'odNow');
-  else if (st.err) return odWarn(st.err === 'net' ? 'Gerade keine Verbindung zu OneDrive. ' + odNach() : st.err);
+  else if (st.err) return odWarn(st.err === 'net' ? odNet(st.errD) + ' ' + odNach() : st.err);
   return '';
 }
 const odRow = (tone, ic, t, sub, act, end) => `<button class="zr" ${act}><i class="zi ${tone}">${icon(ic, 24)}</i><span><b>${t}</b><small>${esc(sub)}</small></span>${end || '<i class="zg">›</i>'}</button>`;
@@ -380,7 +390,7 @@ Object.assign(actions, {
   odSave: async () => {
     await new Promise(r => setTimeout(r, 50)); toast('Wird in OneDrive gesichert …'); const t0 = Date.now(); await odRun({ manual: 1 }); while (odBusy) await new Promise(r => setTimeout(r, 100));
     const s = odSt(); if (!s.need && !s.err && s.last >= t0) return toast('In OneDrive gesichert'); if (s.need === 'conf') return;
-    if (s.err === 'net') return toast('Keine Verbindung zu OneDrive. ' + odNach()); toast('Nicht gesichert');
+    if (s.err === 'net') return toast(odNet(s.errD) + ' ' + odNach()); toast('Nicht gesichert');
   },
   odLogin: () => odLogin(), odSetup: () => odSetup(), odNow: () => odRun({ manual: 1 }),
   odOff: async () => { if (!confirm('OneDrive auf diesem Gerät trennen? Deine Daten bleiben hier und in OneDrive erhalten, werden aber nicht mehr abgeglichen.')) return; await odForget(); render(); },

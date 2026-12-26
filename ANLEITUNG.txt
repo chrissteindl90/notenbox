@@ -31,6 +31,6 @@ Keine Neuinstallation nötig, deine Daten bleiben erhalten.
 Gleiches Vorgehen wie bei Version 3: Inhalt des Ordners "notenbox" bei GitHub hochladen (gleiche Namen überschreiben), danach die App schließen und neu öffnen.
 In den Einstellungen unten steht dann "Version 4". Deine Daten bleiben erhalten.
 
-=== Update auf Version 8.0 ===
+=== Update auf Version 8.0 und 8.1 ===
 Neue Datei: onedrive.js. Wie immer den ganzen Inhalt des Ordners "notenbox" hochladen.
 Automatische Sicherung: Startseite > "Sicherung" > "Mit OneDrive verbinden" > "Mit Microsoft anmelden" > Passwort festlegen.
