@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#14539a">
 <meta name="robots" content="noindex,nofollow">
 <title>Notenbox</title>
+<script>
+// Antwort der Microsoft-Anmeldung aus der Adresse nehmen; im unsichtbaren Rahmen die App gar nicht erst starten
+if (/^#(.*&)?(code|error)=/.test(location.hash)) {
+  if (window !== window.parent) window.stop();
+  else { window.OD_RET = location.hash.slice(1); history.replaceState(null, '', location.pathname + '#/'); }
+}
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -18,5 +25,6 @@
 <script src="app.js"></script>
 <script src="actions.js"></script>
 <script src="wk.js"></script>
+<script src="onedrive.js"></script>
 </body>
 </html>

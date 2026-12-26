@@ -18,7 +18,7 @@ UPDATE AUF EINE NEUE VERSION
 - Unter "Einstellungen und Daten" steht unten die Versionsnummer.
 
 DATEN SICHERN
-- Einstellungen und Daten > "Sicherung speichern" > in OneDrive speichern.
+- Startseite > "Sicherung": OneDrive, Teilen oder Herunterladen.
 - Excel: in der Klasse "Excel erstellen" > OneDrive wählen.
 
 === Update auf Version 3 ===
@@ -30,3 +30,7 @@ Keine Neuinstallation nötig, deine Daten bleiben erhalten.
 === Update auf Version 4 ===
 Gleiches Vorgehen wie bei Version 3: Inhalt des Ordners "notenbox" bei GitHub hochladen (gleiche Namen überschreiben), danach die App schließen und neu öffnen.
 In den Einstellungen unten steht dann "Version 4". Deine Daten bleiben erhalten.
+
+=== Update auf Version 8.0 ===
+Neue Datei: onedrive.js. Wie immer den ganzen Inhalt des Ordners "notenbox" hochladen.
+Automatische Sicherung: Startseite > "Sicherung" > "Mit OneDrive verbinden" > "Mit Microsoft anmelden" > Passwort festlegen.

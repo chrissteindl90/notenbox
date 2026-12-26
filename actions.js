@@ -77,7 +77,7 @@ const actions = {
   menu: () => {
     const c = curClass(), it = [];
     if (c) { it.push(['Klasse bearbeiten', 'nav', `c/${c.id}/edit`], ['Excel dieser Klasse (alle Noten)', 'exportXlsx', c.id]); if (isPast(c)) it.push([c.unlocked ? 'Wieder sperren (nur Ansicht)' : 'Zur Bearbeitung freigeben', 'unlock', c.id]); }
-    else it.push(['Schulliste', 'plOpen'], ['Sicherung speichern', 'backupAll'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set']);
+    else it.push(['Schulliste', 'plOpen'], ['Sicherung', 'odOpen'], ['Sicherung einspielen', 'restore'], ['Einstellungen', 'nav', 'set']);
     overlay(`<h2>Menü</h2>${it.map(([l, a, p]) => `<button class="btn sec" ${A(a, p)}>${l}</button>`).join('')}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); });
   },
   editDesc: id => { const d = discOf(id); openFormSheet(`<h2>Testbeschreibung</h2><p class="muted small">${esc(d.n)}: kurz beschreiben, wie der Test durchgeführt wird. Leer lassen und OK löscht die Beschreibung.</p><textarea name="t" rows="8">${esc(descOf(d))}</textarea>`, v => { db.desc = db.desc || {}; const t = v('t').trim(); if (t) db.desc[id] = t; else delete db.desc[id]; save(); render(); }); },
@@ -93,17 +93,6 @@ const actions = {
   },
   attPick: () => { const l = sortCls(db.classes.filter(c => (c.year || curSY()) === selSY() && !c.arch)); overlay(`<h2>Anwesenheit für …</h2>${l.map(c => `<button class="btn sec" ${A('attOpen', c.id)}>${esc(c.name)}</button>`).join('') || '<p class="muted">Keine Klasse in diesem Schuljahr.</p>'}`, (e, ov) => { if (e.target.closest('[data-a]')) setTimeout(() => ov.remove(), 0); }); },
   attOpen: id => { const c = cls(id); ui.att.subj = subjs(c)[0]; ui.att.tab = 'in'; ui.att.date = todayStr(); ui.as.sid = null; nav('c/' + id + '/att'); },
-  backupAll: async () => {
-    const d = todayStr(), XL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; let files;
-    try {
-      await loadScript('exceljs.min.js'); const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox'; const names = new Set();
-      sortCls(db.classes).forEach(c => { let n = (c.name + (c.year ? ' ' + c.year.slice(2, 4) : '')).replace(/[\\\/?*\[\]:]/g, '').slice(0, 10); while (names.has(n)) n += '+'; names.add(n); buildClassSheets(wb, c, n + ' '); });
-      const ws = wb.addWorksheet('_Daten', { state: 'hidden' }); const js = JSON.stringify(db); ws.addRow(['Notenbox-Sicherung. Diese Tabelle nicht ändern (wird beim Einspielen gelesen).']); for (let k = 0; k < js.length; k += 30000) ws.addRow([js.slice(k, k + 30000)]);
-      files = [new File([await wb.xlsx.writeBuffer()], `Notenbox_Sicherung_${d}.xlsx`, { type: XL })];
-    } catch (e) { console.error(e); toast('Excel-Baustein nicht verfügbar: es wird die reine Datendatei gesichert'); files = [new File([JSON.stringify(db)], `Notenbox_Sicherung_${d}.json`, { type: 'application/json' })]; }
-    const txt = await packText(); const tf = new File([txt], `Notenbox_Sicherung_${d}.txt`, { type: 'text/plain' });
-    if (await deliverFiles(files, 'Notenbox Sicherung', { text: txt, shareFiles: [tf] })) { db.lastBackup = d; save(); render(); }
-  },
   exportWerte: () => exportWerte(),  sportCat: ({ v }) => { ui.sport.cat = v; ui.sport.disc = null; render(); },
   sportDisc: ({ v }) => { ui.sport.disc = v; render(); },
   sportSw: ({ v }) => { ui.sport.sw = v; render(); },
@@ -239,6 +228,7 @@ const actions = {
   ueSubj: ({ v }) => { ui.ue.subj = v; render(); },
   ueSex: ({ v }) => { ui.ue.sex = v; ueKeep(render); },
   ueExp: (k, el) => { ui.ue.exp = ui.ue.exp === k ? null : k; ueKeep(render, el); },
+  showNote: () => { const y = window.scrollY; ui.show.note = !ui.show.note; render(); window.scrollTo(0, y); if (ui.show.note) { const t = document.getElementById('snote'); if (t && !t.value) t.focus({ preventScroll: true }); } },
   showTab: ({ k, t }) => { const y = window.scrollY; (ui.show.tab = ui.show.tab || {})[k] = t; render(); window.scrollTo(0, y); },
   wzSex: v => { ui.wz.sex = v; render(); },
   wzCat: ({ v }) => { ui.wz.cat = v; ui.wz.disc = null; render(); },
@@ -320,12 +310,12 @@ const actions = {
     if (!confirm(`Mit den neuen Einstellungen ändern sich ${n} von ${tot} Leistungsnoten (GEO/GPB/IT) (alle Klassen). Übernehmen?`)) return;
     db.cfg.geo = g; db.cfg.sport.split = [+val('sl'), +val('sm')]; db.cfg.sem2 = { d: +val('s2d') || 1, m: +val('s2m') || 2 }; db.cfg.bkDays = +val('bkd') || 7; save(); toast('Gespeichert'); nav('');
   },
-  backup: () => actions.backupAll(),
+  odOpen: () => nav('od'),
   delayCam: () => openDelay(),
   restore: () => openRestore(),
   restoreFile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.txt,.json,text/plain,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
   restoreText: () => openFormSheet('<h2>Sicherung aus Text</h2><p class="muted small">Den Sicherungstext (beginnt mit NOTENBOX1:) hier einfügen.</p><textarea name="t" rows="8" placeholder="NOTENBOX1:…"></textarea>', v => { unpackText(v('t')).then(adoptDb).catch(() => toast('Das ist kein gültiger Sicherungstext')); }),
-  wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?') && confirm('Wirklich? Mache vorher eine Sicherung.')) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
+  wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?' + (odSt().on ? ' Die Sicherung in OneDrive bleibt erhalten, die Verbindung wird getrennt.' : '')) && confirm('Wirklich? Mache vorher eine Sicherung.')) { odForget(); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
   exportXlsx: id => exportXlsx(cls(id))
 };
 const curClass = () => cls(location.hash.split('/')[2]);
@@ -369,6 +359,16 @@ document.addEventListener('change', async e => {
     await doRestore(t.files[0]); t.value = '';
   }
 });
+// Sicherungsdatei aller Klassen: 'xlsx' zum Ansehen und Einspielen, 'txt' nur zum Einspielen
+async function backupFile(kind) {
+  const n = 'Notenbox_Sicherung_' + todayStr();
+  if (kind === 'txt') return new File([await packText()], n + '.txt', { type: 'text/plain' });
+  await loadScript('exceljs.min.js'); const wb = new ExcelJS.Workbook(); wb.creator = 'Notenbox'; const names = new Set();
+  sortCls(db.classes).forEach(c => { let n = (c.name + (c.year ? ' ' + c.year.slice(2, 4) : '')).replace(/[\\\/?*\[\]:]/g, '').slice(0, 10); while (names.has(n)) n += '+'; names.add(n); buildClassSheets(wb, c, n + ' '); });
+  const ws = wb.addWorksheet('_Daten', { state: 'hidden' }); const js = dbOut(); ws.addRow(['Notenbox-Sicherung. Diese Tabelle nicht ändern (wird beim Einspielen gelesen).']); for (let k = 0; k < js.length; k += 30000) ws.addRow([js.slice(k, k + 30000)]);
+  return new File([await wb.xlsx.writeBuffer()], n + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function saveFile(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 function deliverFiles(files, title, extra) {
   // Datei ist fertig: große Knöpfe, jeder Tipp ist eine frische Nutzeraktion (nötig fürs Teilen-Fenster)
   return new Promise(resolve => {
@@ -420,11 +420,11 @@ async function doRestore(file) {
 function adoptDb(d) {
   if (!d || !Array.isArray(d.classes)) throw 0;
   if (!confirm(`Sicherung mit ${d.classes.length} Klasse(n) einspielen? Der aktuelle Stand wird vorher gesichert.`)) return;
-  localStorage.setItem(KEY + '.prev', JSON.stringify(db)); db = Object.assign(defaults(), d); mig67(); db.custom = db.custom || []; db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
+  localStorage.setItem(KEY + '.prev', JSON.stringify(db)); { const alt = (db.pool && db.pool.list) || []; db = Object.assign(defaults(), d); if (db.pool && db.pool.list) plMerge(db.pool.list, alt); } mig67(); db.custom = db.custom || []; db.custom.forEach(x => { if (!DISCS.find(y => y.id === x.id)) DISCS.push(x); }); save(); toast('Sicherung eingespielt'); nav(''); render();
 }
 // Sicherung als Text (gzip + base64): zum Teilen per E-Mail/Notizen, falls das Teilen von Dateien nicht klappt
 async function packText() {
-  const js = JSON.stringify(db);
+  const js = dbOut();
   try { const cs = new Blob([js]).stream().pipeThrough(new CompressionStream('gzip')); const buf = new Uint8Array(await new Response(cs).arrayBuffer()); let b = ''; for (let i = 0; i < buf.length; i += 8192) b += String.fromCharCode.apply(null, buf.subarray(i, i + 8192)); return 'NOTENBOX1:' + btoa(b); }
   catch (e) { return 'NOTENBOX0:' + btoa(unescape(encodeURIComponent(js))); }
 }
@@ -1258,25 +1258,53 @@ async function pdfRows(file) {
   }
   return rows;
 }
+function csvRows(tx, sep) {
+  const rows = []; let r = [], c = '', q = false; tx = tx.replace(/^\ufeff/, '');
+  for (let i = 0; i < tx.length; i++) {
+    const h = tx[i];
+    if (q) { if (h === '"') { if (tx[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += h; }
+    else if (h === '"' && !c.trim()) { q = true; c = ''; }
+    else if (h === sep) { r.push(c); c = ''; }
+    else if (h === '\n') { r.push(c.replace(/\r$/, '')); rows.push(r); r = []; c = ''; }
+    else c += h;
+  }
+  if (c || r.length) { r.push(c); rows.push(r); } return rows;
+}
+// Zusatzspalten (Kontaktdaten): Text wie in der Tabelle, Datum lesbar, bei Telefonnummern die in Excel verlorene 0 ergänzen
+const PL_PAR = /mutter|vater|eltern|erzieh|vormund|notfall|kontakt|sorge/, PL_TEL = /tel|handy|mobil|phone|notfall|nummer (der|des) (mutter|vater)/i;
+function plCell(lab, raw, tx) {
+  if (raw == null || raw === '') return '';
+  if (raw instanceof Date) return fmtDate(toISO(raw));
+  if (typeof raw !== 'number') return String(raw).replace(/\s+/g, ' ').trim();
+  const t = String(tx == null ? '' : tx).trim();
+  if (/^\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}$/.test(t) && toISO(raw)) return fmtDate(toISO(raw));
+  if (PL_TEL.test(lab) && /^\d+$/.test(String(raw)) && (!t || /^\d+$/.test(t) || /e\+/i.test(t))) { const s = String(raw); return /^4[39]\d{9,}$/.test(s) ? '+' + s : '0' + s; }
+  return !t || /e\+/i.test(t) ? String(raw) : t;
+}
 async function readTable(file) {
   const nm = file.name.toLowerCase();
-  if (/\.(csv|txt)$/.test(nm)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; return tx.split(/\r?\n/).map(l => l.split(sep).map(x => x.replace(/^"|"$/g, ''))); }
+  if (/\.(csv|txt)$/.test(nm)) { const tx = await file.text(); const sep = tx.includes(';') ? ';' : tx.includes('\t') ? '\t' : ','; return csvRows(tx, sep); }
   if (/\.docx$/.test(nm)) return await docxRows(file);
-  if (/\.pdf$/.test(nm)) return await pdfRows(file);
+  if (/\.pdf$/.test(nm)) { const r = await pdfRows(file); r.pdf = true; return r; }
   if (/\.doc$/.test(nm)) throw new Error('doc');
   await loadScript('xlsx.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-  let best = [], bn = -1; wb.SheetNames.forEach(sn => { const r = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }); if (r.length > bn) { bn = r.length; best = r; } });
+  let best = [], bn = -1; wb.SheetNames.forEach(sn => { const r = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }); if (r.length > bn) { bn = r.length; best = r; best.tx = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' }); } });
   return best;
 }
 function plParse(rows) {
   const out = []; let hd = null, start = 0, first = [];
-  const HX = /^(kl\b|kl\.|klasse|nachname|vorname|name|familienname|zuname|schüler|geb|geburt|geschlecht|sex|gender|m\/w)/;
+  const HX = /^(kl\b|kl\.|klasse|nachname|vorname|name|familienname|zuname|schüler|geb|geburt|geschlecht|sex|gender|m\/w|sv\b|svnr|sv-|sozialvers|tel|handy|mobil|e-?mail|adresse|anschrift|straße|strasse|plz|wohnort|ort$|mutter|vater|erziehungs|notfall)/;
   for (let ri = 0; ri < Math.min(8, rows.length); ri++) { const f = (rows[ri] || []).map(x => String(x == null ? '' : x).trim().toLowerCase()); if (f.filter(x => HX.test(x)).length >= 2 || (f.filter(Boolean).length === 1 && /^(name|namen|nachname|schüler(in)?(nen)?)$/.test(f.find(Boolean)))) { first = f; start = ri; break; } }
   if (first.length) {
-    hd = { k: first.findIndex(x => /^(klasse|kl\b|kl\.)/.test(x)), nn: first.findIndex(x => /^(nachname|familienname|zuname)/.test(x)), vn: first.findIndex(x => /^vorname/.test(x)), n: first.findIndex(x => /^(name|schüler)/.test(x)), s: first.findIndex(x => /^(geschlecht|sex|gender|m\/w)/.test(x)), b: first.findIndex(x => /^(geb|geburt)/.test(x)) }; start += 1;
+    const fi = (...R) => { for (const re of R) { const i = first.findIndex(x => re.test(x) && !PL_PAR.test(x)); if (i >= 0) return i; } return -1; };
+    hd = { k: fi(/^(klasse|kl\.?)$/, /^(klasse\b|kl\b|kl\.)/), nn: fi(/^(nachname|familienname|zuname)/), vn: fi(/^vorname/), n: fi(/^(name|schüler(:?in)?(nen)?|schülername)$/, /^name/, /^schüler(?!.*(nummer|nr|kennzahl|id\b))/), s: fi(/^(geschlecht|sex|gender|m\/w)/), b: fi(/^(geburtsdatum|geburtstag|geb\.?-?\s?(dat|am)|geb\.?$)/, /^(geb|geburt)(?!.*(ort|land|name|staat))/) };
+    const used = Object.values(hd), lb = {};
+    hd.x = (rows[start] || []).map((t, i) => [String(t == null ? '' : t).replace(/\s+/g, ' ').trim(), i]).filter(([t, i]) => t && !used.includes(i)).map(([t, i]) => { lb[t] = (lb[t] || 0) + 1; return [lb[t] > 1 ? t + ' ' + lb[t] : t, i]; });
+    hd.len = (rows[start] || []).length; start += 1;
   }
   const HXr = /^(kl\b|kl\.|klasse|nachname|vorname|familienname|zuname|geschlecht|geburt|geb\b|geb\.)/i;
-  rows.slice(start).forEach(r0 => {
+  rows.slice(start).forEach((r0, ri) => {
+    const src = r0;
     if (r0 && r0.filter(x => HXr.test(String(x == null ? '' : x).trim())).length >= 2) return;
     if (r0 && r0.filter(x => String(x == null ? '' : x).trim()).length === 1 && !hd) { const t = String(r0.find(x => String(x == null ? '' : x).trim())).trim(); const sp = t.split(/\s{2,}|\t|;/).filter(Boolean); r0 = sp.length > 1 ? sp : t.split(/\s+/); }
     const rr = (r0 || []).map(x => (x == null ? '' : x)), r = rr.map(x => (x instanceof Date ? toISO(x) : String(x).trim())); if (!r.some(Boolean)) return;
@@ -1289,26 +1317,53 @@ function plParse(rows) {
       name = nm.slice(0, 2).join(' ');
     }
     name = name.replace(/\s+/g, ' ').trim(); if (!name) return; k = String(k || '').replace(/\s+/g, '').toUpperCase();
-    out.push({ id: uid(), n: name, s, b, k });
+    const o = { id: uid(), n: name, s, b, k };
+    // PDF ohne feste Spalten: bei Lücken wäre die Zuordnung falsch, darum dort nichts übernehmen
+    if (hd && hd.x.length) { if (rows.pdf && src.length !== hd.len) out.skip = (out.skip || 0) + 1; else { const tx = (rows.tx && rows.tx[start + ri]) || [], x = hd.x.map(([l, i]) => [l, plCell(l, src[i], tx[i])]).filter(y => y[1]); if (x.length) o.x = x; } }
+    out.push(o);
   });
   return out;
 }
+// Kontaktdaten (Feld x) der gleichen Person zuordnen: Name in beliebiger Reihenfolge, dazu Geburtsdatum oder Klasse, wenn vorhanden
+const plKey = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[\s,]+/).filter(Boolean).sort().join(' ');
+function plMerge(list, from, over) {
+  const m = new Map(), done = new Set(); let miss = 0; list.forEach(p => { const k = plKey(p.n); m.has(k) ? m.get(k).push(p) : m.set(k, [p]); });
+  from.forEach(f => {
+    if (!f.x || !f.x.length) return;
+    let c = (m.get(plKey(f.n)) || []).filter(p => !(f.b && p.b && f.b !== p.b));
+    if (c.length > 1 && f.k) c = c.filter(p => p.k === f.k);
+    if (c.length !== 1) { miss++; return; }
+    const p = c[0], x = (p.x || []).slice(); f.x.forEach(([l, v]) => { const i = x.findIndex(y => y[0] === l); if (i < 0) x.push([l, v]); else if (over) x[i] = [l, v]; }); p.x = x; done.add(p);
+  });
+  return { n: done.size, miss };
+}
+// Sicherung: ohne Kontaktdaten, weil die Datei das Handy verlässt
+const dbOut = () => JSON.stringify(db.pool && db.pool.list ? { ...db, pool: { ...db.pool, list: db.pool.list.map(({ x, ...p }) => p) } } : db);
+const plLink = (l, v) => {
+  const e = esc(v);
+  if (/^\S+@\S+\.\S+$/.test(v)) return `<a href="mailto:${e}">${e}</a>`;
+  if (PL_TEL.test(l)) return e.replace(/\+?\d[\d \/()\-]{5,}\d/g, t => `<a href="tel:${t.replace(/[^\d+]/g, '')}">${t}</a>`);
+  return e;
+};
 Object.assign(actions, {
-  plOpen: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = null; ui.pool.sel = []; ui.pool.col = {}; nav('pool'); },
-  plFromForm: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'form' }; ui.pool.sel = []; ui.pool.col = {}; nav('pool'); },
-  mtAdd: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'mt', cid: c.id }; ui.pool.sel = []; ui.pool.col = {}; ui.pool.sort = 'k'; ui.pool.q = ''; ui.pool.geb = ''; ui.pool.k = ''; nav('pool'); },
+  plOpen: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = null; ui.pool.sel = []; ui.pool.col = {}; ui.pool.mg = false; nav('pool'); },
+  plFromForm: () => { ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'form' }; ui.pool.sel = []; ui.pool.col = {}; ui.pool.mg = false; nav('pool'); },
+  mtAdd: () => { const c = curClass(); if (isLocked(c)) return toast('Abgeschlossenes Schuljahr: nur Ansicht.'); ui.pool = ui.pool || { sort: 'k', q: '', geb: '', k: '', sel: [], target: null }; ui.pool.target = { t: 'mt', cid: c.id }; ui.pool.sel = []; ui.pool.col = {}; ui.pool.mg = false; ui.pool.sort = 'k'; ui.pool.q = ''; ui.pool.geb = ''; ui.pool.k = ''; nav('pool'); },
   plSort: ({ v }) => { ui.pool.sort = v; render(); },
-  plPick: () => { document.getElementById('pfile').click(); },
-  plClear: () => { if (!confirm('Schulliste löschen? Klassen und Mittester:innen bleiben unverändert.')) return; db.pool = { list: [], at: todayStr() }; save(); render(); },
+  plMg: () => { ui.pool.mg = !ui.pool.mg; const sc = window.scrollY; render(); window.scrollTo(0, sc); },
+  plPick: () => { ui.pool.add = false; document.getElementById('pfile').click(); },
+  plPickX: () => { ui.pool.add = true; document.getElementById('pfile').click(); },
+  plClear: () => { if (!confirm('Schulliste löschen? Auch die Kontaktdaten werden gelöscht. Klassen und Mittester:innen bleiben unverändert.')) return; db.pool = { list: [], at: todayStr() }; save(); render(); },
   plCol: k => { const P = ui.pool; P.col = P.col || {}; P.col[k] = P.col[k] === false ? true : false; const sc = window.scrollY; render(); window.scrollTo(0, sc); },
   plJump: i => plGo(i),
   plTap: id => {
     const P = ui.pool;
     if (P.target) { P.sel = P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]; const sc = window.scrollY; render(); window.scrollTo(0, sc); return; }
-    const p = db.pool.list.find(x => x.id === id), cl = sortCls(db.classes.filter(c => (c.year || curSY()) === selSY() && !c.arch));
-    overlay(`<h2>${esc(p.n)}</h2><p class="muted small">${esc(p.k || '')}${p.b ? ' · ' + fmtDate(p.b) : ''}</p>${cl.length ? cl.map(c => `<div class="dl"><b>${esc(c.name)}</b><span><button class="btn sec" ${A('plTo', { p: id, c: c.id, t: 'cl' })}>Klasse</button> <button class="btn sec" ${A('plTo', { p: id, c: c.id, t: 'mt' })}>Mittester:in</button></span></div>`).join('') : '<p class="muted">Keine Klasse angelegt.</p>'}<button class="btn sec" data-k="x">Schließen</button>`, (e, o) => { if (e.target.closest('[data-k="x"]') || e.target.closest('[data-a]')) setTimeout(() => o.remove(), 0); });
+    const p = db.pool.list.find(x => x.id === id); if (!p) return;
+    const t = todayStr(), age = p.b ? +t.slice(0, 4) - +p.b.slice(0, 4) - (p.b.slice(5) > t.slice(5) ? 1 : 0) : null;
+    const L = [['Klasse', esc(p.k || '–')], ['Geburtsdatum', p.b ? `${fmtDate(p.b)} (${age} J.)` : '–'], ...(p.x || []).map(([l, v]) => [l, plLink(l, v)])];
+    overlay(`<h2>${esc(p.n)}</h2><div class="plx">${L.map(([l, v]) => `<div><small>${esc(l)}</small><span>${v}</span></div>`).join('')}</div>${p.x && p.x.length ? '' : '<p class="muted small">Noch keine Kontaktdaten. Du kannst sie unter „Liste verwalten“ mit „Kontaktdaten ergänzen“ einlesen.</p>'}<button class="btn sec" data-k="x">Schließen</button>`, (e, o) => { if (e.target.closest('[data-k="x"]')) o.remove(); });
   },
-  plTo: ({ p, c, t }) => { const n = plAdd(cls(c), db.pool.list.filter(x => x.id === p), t); save(); toast(n ? (t === 'mt' ? 'Als Mittester:in übernommen' : 'In die Klasse übernommen') : 'War schon dabei'); },
   plApply: () => {
     const P = ui.pool, tg = P.target, l = db.pool.list.filter(x => P.sel.includes(x.id)); let n = 0;
     if (tg.t === 'form') { l.forEach(p => { if (!ui.form.st.some(x => x.n === p.n && (x.b || '') === (p.b || ''))) { ui.form.st.push({ id: uid(), n: p.n, s: p.s, b: p.b || '' }); n++; } }); ui.form.st.sort(cmpSt); }
@@ -1331,8 +1386,13 @@ document.addEventListener('change', async e => {
     const file = t.files[0]; let rows;
     try {
       toast('Datei wird gelesen …'); rows = await readTable(file);
-      const l = plParse(rows); if (!l.length) { toast('Keine Personen gefunden'); }
-      else if (!(db.pool && db.pool.list.length) || confirm(`${l.length} Personen einlesen? Die bisherige Schulliste (${db.pool.list.length}) wird ersetzt.`)) { db.pool = { list: l, at: todayStr() }; save(); const nb = l.filter(x => x.b).length; toast(l.length + ' Personen eingelesen, ' + nb + ' mit Geburtsdatum'); render(); }
+      const l = plParse(rows), sk = l.skip ? ` Bei ${l.skip} Personen waren die Spalten im PDF nicht eindeutig, bitte Excel verwenden.` : '';
+      if (!l.length) { toast('Keine Personen gefunden'); }
+      else if (ui.pool.add) {
+        if (!l.some(p => p.x)) toast('Keine Kontaktdaten gefunden. Die erste Zeile muss die Spaltennamen enthalten.' + sk);
+        else { const r = plMerge(db.pool.list, l, true); save(); render(); toast(`Kontaktdaten bei ${r.n} Personen ergänzt` + (r.miss ? `, ${r.miss} nicht eindeutig in der Schulliste gefunden` : '') + '.' + sk); }
+      }
+      else if (!(db.pool && db.pool.list.length) || confirm(`${l.length} Personen einlesen? Die bisherige Schulliste (${db.pool.list.length}) wird ersetzt.`)) { if (db.pool) plMerge(l, db.pool.list); db.pool = { list: l, at: todayStr() }; save(); const nb = l.filter(x => x.b).length; toast(l.length + ' Personen eingelesen, ' + nb + ' mit Geburtsdatum' + (l.some(x => x.x) ? ', ' + l.filter(x => x.x).length + ' mit Kontaktdaten' : '') + '.' + sk); render(); }
     } catch (x) { toast(x && x.message === 'doc' ? 'Alte .doc-Dateien gehen nicht: bitte in Word als .docx oder PDF speichern' : 'Datei konnte nicht gelesen werden'); }
     t.value = '';
   } else if (t.id === 'plk') { ui.pool.k = t.value; render(); }

@@ -31,7 +31,7 @@ mig67();
 const cmpSt = (x, y) => String(x.n || '').trim().localeCompare(String(y.n || '').trim(), 'de', { sensitivity: 'base' });
 const sortAllSt = () => db.classes.forEach(c => { if (c.st) c.st.sort(cmpSt); });
 sortAllSt();
-function save() { sortAllSt(); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); } }
+function save() { sortAllSt(); try { localStorage.setItem(KEY, JSON.stringify(db)); if (typeof odTouch === 'function') odTouch(); } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); } }
 function undoable(label, fn) {
   const snap = JSON.stringify(db); fn();
   const e = document.createElement('div'); e.className = 'toast undo'; e.innerHTML = `<span></span><button type="button">Rückgängig</button>`; e.firstChild.textContent = label;
@@ -61,7 +61,7 @@ const isPast = c => syStart(c.year || curSY()) < syStart(curSY());
 const isLocked = c => !!c && isPast(c) && !c.unlocked;
 function syList() { const s = new Set(db.classes.map(c => c.year || curSY())); s.add(curSY()); s.add(selSY()); return [...s].sort().reverse(); }
 function syOpts(cur) { const y0 = syStart(curSY()), s = new Set(); if (cur) s.add(cur); for (let y = y0 - 4; y <= y0 + 1; y++) s.add(y + '/' + String(y + 1).slice(2)); return [...s].sort().reverse(); }
-const IC = { kurve: '<path d="M4 4v16h16"/><path d="M7.5 15.5c4.5 0 4.5-8.5 12-9.5"/>', blatt: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', fehlt: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9.8 10.2a2.2 2.2 0 1 1 3.2 2c-.7.4-1 .8-1 1.6M12 17v.01"/>', uhr: '<circle cx="12" cy="14" r="8"/><path d="M12 14V9.5M9.5 2.5h5M19 6.5l1.4 1.4"/>', coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10h4a1.5 1.5 0 0 1 0 3h-4"/>', seat: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/>', spk: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/>', cnt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>', check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
+const IC = { cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.3 4.7 4.7 0 0 0 7 18.5z"/>', share: '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3"/>', down: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/>', hist: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', liste: '<path d="M4 6h16M4 12h16M4 18h10"/>', kurve: '<path d="M4 4v16h16"/><path d="M7.5 15.5c4.5 0 4.5-8.5 12-9.5"/>', blatt: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', fehlt: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9.8 10.2a2.2 2.2 0 1 1 3.2 2c-.7.4-1 .8-1 1.6M12 17v.01"/>', uhr: '<circle cx="12" cy="14" r="8"/><path d="M12 14V9.5M9.5 2.5h5M19 6.5l1.4 1.4"/>', coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10h4a1.5 1.5 0 0 1 0 3h-4"/>', seat: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/>', spk: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/>', cnt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>', check: '<path d="M4 12l5 5L20 6"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', plus: '<path d="M12 5v14M5 12h14"/>', cam: '<path d="M3 7h12v10H3z"/><path d="M15 11l6-3v8l-6-3"/>', dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-4 12-4 12 0M15 15c4-1 6 1 6 4"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 14h16"/><path d="M12 9c-3 0-4-4-1.5-4S12 9 12 9zM12 9c3 0 4-4 1.5-4S12 9 12 9z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' };
 const icon = (n, s) => `<svg width="${s || 30}" height="${s || 30}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const fmtDate = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
 const stamp = (c, sm, sid, key) => { c.dts = c.dts || {}; c.dts[sm + '|' + sid + '|' + key] = todayStr(); };
@@ -372,6 +372,7 @@ function parentOf(h) {
   const p = h.slice(2).split('/').filter(Boolean), up = (...l) => '#/' + l.join('/');
   if (p[0] === 'pool' || (p[0] === 'wk' && !p[1])) return _top() === h ? '#/' : _top();
   if (p[0] === 'wk') { const t = (db.wk || []).find(x => x.id === p[1]); return p[2] && !(t && t.kind === 'tour' && !t.started) ? up('wk', p[1]) : up('wk'); }
+  if (p[0] === 'od' && p[1]) return '#/od';
   if (p[0] !== 'c' || !p[2]) return '#/';
   const c = ['c', p[1]], r = p[2], via = (a, b) => (_st.includes(up(...c, a)) ? up(...c, a) : up(...c, b));
   if (['fehlt', 'stopp', 't8', 'cooper', 'shuttle', 'swim100', 'bmi', 'kfh'].includes(r)) return up(...c, 'sport');
@@ -426,11 +427,13 @@ window.addEventListener('popstate', e => {
   _st = s; _show();
 });
 function render() {
+  if (ui.show.at !== location.hash) { ui.show.at = location.hash; ui.show.note = false; } // Notiz ist beim Öffnen einer Person immer eingeklappt
   const p = (location.hash || '#/').slice(2).split('/').filter(Boolean);
   let h;
   try {
     if (!p.length) h = Home();
     else if (p[0] === 'set') h = Settings();
+    else if (p[0] === 'od') h = typeof OdView === 'function' ? (p[1] ? OdSet() : OdView()) : '';
     else if (p[0] === 'new') h = ClassForm(null);
     else if (p[0] === 'pool') h = Pool();
     else if (p[0] === 'wk') h = typeof Wk === 'function' ? Wk(p) : '';
@@ -475,7 +478,8 @@ function render() {
     } else h = Home();
   } catch (e) { console.error(e); h = `<div class="pad2"><h2>Fehler</h2><pre>${esc(e.stack || e)}</pre><button class="btn" ${A('nav', '')}>Start</button></div>`; }
   $app.innerHTML = h;
-  document.querySelectorAll('.chips .chip.on').forEach(e => { try { e.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (x) { } });
+  // Gewählten Knopf nur seitlich in die Mitte holen; scrollIntoView würde auch die Seite nach oben ziehen
+  document.querySelectorAll('.chips .chip.on').forEach(e => { const k = e.closest('.chips'), a = e.getBoundingClientRect(), b = k.getBoundingClientRect(); k.scrollLeft += a.left - b.left - (b.width - a.width) / 2; });
 }
 
 /* ---------- Screens ---------- */
@@ -508,7 +512,7 @@ function Home() {
   ui.form = null;
   const sy = selSY(), all = sortCls(db.classes.filter(c => (c.year || curSY()) === sy)), list = all.filter(c => !c.arch), arch = all.filter(c => c.arch);
   const days = db.lastBackup ? Math.floor((Date.now() - new Date(db.lastBackup)) / 864e5) : null, lim = db.cfg.bkDays || 7;
-  const due = db.classes.length && (days == null || days >= lim);
+  const od = typeof odTile === 'function' ? odTile() : null, due = od ? od.warn : db.classes.length && (days == null || days >= lim);
   const bd = birthdays(all), att = all.reduce((n, c) => n + Object.keys(c.att || {}).filter(k => k.startsWith(todayStr() + '|')).length, 0);
   const past = syStart(sy) < syStart(curSY());
   const date = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -519,17 +523,17 @@ function Home() {
     <select id="sysel" class="sy" aria-label="Schuljahr">${syList().map(y => `<option value="${y}" ${y === sy ? 'selected' : ''}>Schuljahr ${y}</option>`).join('')}</select></div>
     <img class="mini" src="icons/icon-192.png" alt=""><button class="hb" ${A('menu')} aria-label="Menü"><i></i><i></i><i></i></button></header>
   <main class="hm"><div class="qbox">
-    ${q(due ? 'q-a due' : 'q-a', 'up', 'Sicherung', days == null ? 'noch nie gesichert' : days === 0 ? 'heute gesichert' : 'vor ' + days + ' Tagen', 'backupAll')}
+    ${q(due ? 'q-a due' : 'q-a', 'up', 'Sicherung', od ? od.t : days == null ? 'noch nie gesichert' : days === 0 ? 'heute gesichert' : 'vor ' + days + ' Tagen', 'odOpen')}
     ${q('q-o', 'gift', 'Geburtstag', bd.length ? bd[0].n + (bd.length > 1 ? ' +' + (bd.length - 1) : '') + ' (' + bd[0].c + ')' : 'heute keiner', 'bdays')}
     ${q('q-g', 'cal', 'Anwesenheit', att ? 'heute ' + att + ' gespeichert' : 'heute noch keine', 'attPick')}</div>
     <button class="qw" ${A('plOpen')}>${icon('team', 22)}<b>Schulliste</b><span>${db.pool && db.pool.list.length ? db.pool.list.length + (db.pool.list.length === 1 ? ' Person' : ' Personen') : ''}</span></button>
-    ${due ? `<button class="card due bk" ${A('backupAll')}><b>${days == null ? 'Noch nie gesichert' : 'Letzte Sicherung vor ' + days + ' Tagen'}</b> – jetzt sichern</button>` : ''}
+    ${due && od ? `<button class="card due bk" ${A('odOpen')}><b>${esc(od.w[0])}</b> – ${esc(od.w[1])}</button>` : due ? `<button class="card due bk" ${A('odOpen')}><b>${days == null ? 'Noch nie gesichert' : 'Letzte Sicherung vor ' + days + ' Tagen'}</b> – jetzt sichern</button>` : ''}
     ${carryList(sy).length ? `<button class="btn sec" ${A('carryOver')}>Von Vorjahr übernehmen (${carryList(sy).map(c => esc(c.name)).join(', ')})</button>` : ''}
     ${past ? '<p class="note">Vergangenes Schuljahr: nur Ansicht. Zum Bearbeiten in der Klasse im Menü freigeben.</p>' : ''}
     <div class="g3h">${list.map(tile).join('')}<button class="k newk" ${A('nav', 'new')}><b>+ Neu</b></button></div>
     ${arch.length ? `<h3>Archiv ${esc(sy)}</h3><div class="g3h">${arch.map(tile).join('')}</div>` : ''}
     ${!all.length ? '<p class="muted">In diesem Schuljahr gibt es noch keine Klasse.</p>' : ''}
-    <p class="muted small">Alle Daten liegen nur auf diesem Handy. Einstellungen und Sicherung einspielen: Menü oben rechts.</p></main>`;
+    <p class="muted small">${od ? 'Deine Daten liegen auf diesem Gerät und verschlüsselt in deinem OneDrive.' : 'Alle Daten liegen nur auf diesem Handy.'} Einstellungen und Sicherung einspielen: Menü oben rechts.</p></main>`;
 }
 
 function ClassMenu(c) {
@@ -589,7 +593,7 @@ function plBody() {
     const sel = P.sel.includes(p.id), hv = have(p), col = p.s === 'W' ? '#D4537E' : '#378ADD', age = p.b ? ty - +p.b.slice(0, 4) - (p.b.slice(5) > md ? 1 : 0) : null;
     let left = '', right = p.b ? fmtDate(p.b) : '';
     if (P.sort === 'b') { left = `<span class="plchip ${p.b && p.b.slice(5) === md ? 't' : ''}">${p.b ? p.b.slice(8, 10) + '.' + p.b.slice(5, 7) + '.' : '–'}</span>`; right = p.b ? fmtDate(p.b) + ' · ' + age + ' J.' : ''; }
-    return `<button class="plr ${sel ? 'on' : ''}" style="border-left-color:${col}" ${A('plTap', p.id)}>${left}<span class="pln">${esc(p.n)}${P.sort === 'k' ? '' : ' <small>' + esc(p.k || '') + '</small>'}${hv ? ' <small>· schon dabei</small>' : ''}</span><span class="pld">${right}</span>${tgt ? `<b class="plck">${sel ? '✓' : ''}</b>` : ''}</button>`;
+    return `<button class="plr ${sel ? 'on' : ''}${hv ? ' hv' : ''}" style="border-left-color:${col}" ${A('plTap', p.id)}>${left}<span class="pln">${esc(p.n)}${P.sort === 'k' ? '' : ' <small>' + esc(p.k || '') + '</small>'}${hv ? ' <em class="plhv">schon dabei</em>' : ''}</span><span class="pld">${right}</span>${tgt ? `<b class="plck">${sel ? '✓' : ''}</b>` : ''}</button>`;
   };
   const G = [];
   l.forEach(p => {
@@ -617,9 +621,8 @@ function Pool() {
   const ks = [...new Set((db.pool && db.pool.list || []).map(p => p.k).filter(Boolean))].sort(cmpK), c = tgt && tgt.cid ? cls(tgt.cid) : null;
   const n = (db.pool && db.pool.list || []).length;
   return `${topBar('Schulliste', tgt ? (tgt.t === 'mt' ? `Mittester:in für ${c ? c.name : ''}` : 'Zur Klasse hinzufügen') : `${n} Personen`, '', true)}<main>
-    <div class="row"><button class="btn sec" ${A('plPick')}>Liste importieren (Excel, Word, PDF)</button>${n ? `<button class="btn sec" ${A('plClear')}>Liste löschen</button>` : ''}</div>
+    <div class="plm">${n ? `<button class="plmh" aria-expanded="${!!P.mg}" ${A('plMg')}>${icon('liste', 22)}<b>Liste verwalten</b><i>${P.mg ? 'zuklappen' : 'aufklappen'}</i></button>` : ''}${P.mg || !n ? `<div class="plmi"><div class="row"><button class="btn sec" ${A('plPick')}>Liste importieren (Excel, Word, PDF)</button>${n ? `<button class="btn sec" ${A('plClear')}>Liste löschen</button>` : ''}</div>${n ? `<button class="btn sec" ${A('plPickX')}>Kontaktdaten ergänzen</button>` : ''}<p class="muted small">Die Liste bleibt nur auf diesem Handy (in der Sicherung enthalten, aber ohne Kontaktdaten) und wird nie veröffentlicht.</p></div>` : ''}</div>
     <input type="file" id="pfile" accept=".xlsx,.xls,.csv,.txt,.docx,.pdf" hidden>
-    <p class="muted small">Die Liste bleibt nur auf diesem Handy (in der Sicherung enthalten) und wird nie veröffentlicht. Spalten: Klasse, Nachname, Vorname (oder Name), M/W, Geburtsdatum.</p>
     ${n ? `<div class="seg">${[['k', 'Klasse'], ['n', 'Name'], ['b', 'Geburtstag']].map(([v, t]) => `<button class="${P.sort === v ? 'on' : ''}" ${A('plSort', { v })}>${t}</button>`).join('')}</div>
     <div class="plf"><input id="plq" placeholder="Nachname" value="${esc(P.q)}"><input id="plgeb" placeholder="Geb. (z. B. 2011)" value="${esc(P.geb)}"><select id="plk"><option value="">Klasse: alle</option>${ks.map(k => `<option ${P.k === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
     <div id="plbody">${plBody()}</div>` : '<p class="muted">Noch keine Liste importiert.</p>'}
@@ -987,7 +990,7 @@ function ShowStudent(c, sid) {
   const sj = ui.show.subj; let keys = ALLS.filter(k => has(c, k)); if (sj && keys.includes(sj)) keys = [sj];
   return `${topBar(s.n, c.name + ' · ' + (sm ? sm + '. Semester' : 'Jahr'), `c/${c.id}/show`, true)}<main>
     ${semRow(semIcons(c, sid))}
-    <h2>Notiz</h2><div class="card"><textarea id="snote" data-sid="${esc(sid)}" rows="3" placeholder="z. B. Elterngespräch, Besonderheiten …" style="width:100%">${esc(s.note || '')}</textarea></div>
+    <button class="nz" aria-expanded="${!!ui.show.note}" ${A('showNote')}><b>Notiz</b><span>${s.note ? 'vorhanden' : ''}</span><i>${ui.show.note ? '▴' : '▾'}</i></button>${ui.show.note ? `<div class="card"><textarea id="snote" data-sid="${esc(sid)}" rows="3" placeholder="z. B. Elterngespräch, Besonderheiten …" style="width:100%">${esc(s.note || '')}</textarea></div>` : ''}
     ${keys.map(block).join('')}
     <p class="muted small">Gewichtung der Disziplinen und Kategorien: gleich gewichtet. Rundung bei ,5 entscheidest du.</p></main>`;
 }
@@ -1049,10 +1052,11 @@ function Settings() {
     <div class="card"><label class="inl">2. Semester beginnt am <span><input type="number" id="s2d" min="1" max="31" value="${(db.cfg.sem2 || { d: 1 }).d}" style="width:60px"> . <input type="number" id="s2m" min="1" max="12" value="${(db.cfg.sem2 || { m: 2 }).m}" style="width:60px"> .</span></label>
     <label class="inl">Sicherung erinnern nach (Tagen) <input type="number" id="bkd" min="1" max="60" value="${db.cfg.bkDays || 7}"></label></div>
     <button class="btn" ${A('saveSettings')}>Speichern</button>
+    <h3>Sicherung</h3>
+    <button class="btn sec" ${A('odOpen')}>Sichern (OneDrive, Teilen, Herunterladen)</button>
     <h3>Sicherung einspielen</h3>
     <button class="btn sec" ${A('restore')}>Sicherung einspielen (Excel- oder Datendatei)</button>
-    <p class="muted small">Sichern selbst: auf der Startseite oben links in der Infobox „Sicherung“.</p>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Daten nur auf diesem Gerät · Version 7.82</p></main>`;
+    <p class="muted small">Notenbox · Version 8.0</p></main>`;
 }
