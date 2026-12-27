@@ -18,7 +18,7 @@ UPDATE AUF EINE NEUE VERSION
 - Unter "Einstellungen und Daten" steht unten die Versionsnummer.
 
 DATEN SICHERN
-- Startseite > "Sicherung": OneDrive, Teilen oder Herunterladen.
+- Startseite > "Sicherung": Cloud, Teilen oder Herunterladen.
 - Excel: in der Klasse "Excel erstellen" > OneDrive wählen.
 
 === Update auf Version 3 ===
@@ -34,3 +34,8 @@ In den Einstellungen unten steht dann "Version 4". Deine Daten bleiben erhalten.
 === Update auf Version 8.0 und 8.1 ===
 Neue Datei: onedrive.js. Wie immer den ganzen Inhalt des Ordners "notenbox" hochladen.
 Automatische Sicherung: Startseite > "Sicherung" > "Mit OneDrive verbinden" > "Mit Microsoft anmelden" > Passwort festlegen.
+
+=== Update auf Version 8.3 und 8.4 ===
+Neue Datei: datenschutz.html. Wie immer den ganzen Inhalt des Ordners "notenbox" hochladen.
+Clouds: Startseite > "Sicherung". Mehrere dürfen eingerichtet sein, aktiv ist immer nur eine (Kreis antippen zum Wechseln).
+Die Kennungen der Anbieter stehen in onedrive.js bei OD_ID (dbx = Dropbox App key, goo = Google Client-ID). Leer = Cloud wird nicht angezeigt.

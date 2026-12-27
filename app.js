@@ -433,7 +433,7 @@ function render() {
   try {
     if (!p.length) h = Home();
     else if (p[0] === 'set') h = Settings();
-    else if (p[0] === 'od') h = typeof OdView === 'function' ? (p[1] ? OdSet() : OdView()) : '';
+    else if (p[0] === 'od') h = typeof OdView === 'function' ? (p[1] ? OdSet(p[1]) : OdView()) : '';
     else if (p[0] === 'new') h = ClassForm(null);
     else if (p[0] === 'pool') h = Pool();
     else if (p[0] === 'wk') h = typeof Wk === 'function' ? Wk(p) : '';
@@ -533,7 +533,7 @@ function Home() {
     <div class="g3h">${list.map(tile).join('')}<button class="k newk" ${A('nav', 'new')}><b>+ Neu</b></button></div>
     ${arch.length ? `<h3>Archiv ${esc(sy)}</h3><div class="g3h">${arch.map(tile).join('')}</div>` : ''}
     ${!all.length ? '<p class="muted">In diesem Schuljahr gibt es noch keine Klasse.</p>' : ''}
-    <p class="muted small">${od ? 'Deine Daten liegen auf diesem Gerät und verschlüsselt in deinem OneDrive.' : 'Alle Daten liegen nur auf diesem Handy.'} Einstellungen und Sicherung einspielen: Menü oben rechts.</p></main>`;
+    <p class="muted small">${od && od.name ? `Deine Daten liegen auf diesem Gerät und verschlüsselt in ${od.name}.` : 'Alle Daten liegen nur auf diesem Handy.'} Einstellungen und Sicherung einspielen: Menü oben rechts.</p></main>`;
 }
 
 function ClassMenu(c) {
@@ -1053,10 +1053,10 @@ function Settings() {
     <label class="inl">Sicherung erinnern nach (Tagen) <input type="number" id="bkd" min="1" max="60" value="${db.cfg.bkDays || 7}"></label></div>
     <button class="btn" ${A('saveSettings')}>Speichern</button>
     <h3>Sicherung</h3>
-    <button class="btn sec" ${A('odOpen')}>Sichern (OneDrive, Teilen, Herunterladen)</button>
+    <button class="btn sec" ${A('odOpen')}>Sichern (Cloud, Teilen, Herunterladen)</button>
     <h3>Sicherung einspielen</h3>
     <button class="btn sec" ${A('restore')}>Sicherung einspielen (Excel- oder Datendatei)</button>
     <p class="muted small">Vor dem Einspielen wird automatisch der aktuelle Stand zurückgesichert (auf diesem Handy).</p>
     <button class="btn danger" ${A('wipe')}>Alles löschen</button>
-    <p class="muted small">Notenbox · Version 8.1</p></main>`;
+    <p class="muted small">Notenbox · Version 8.4 · <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></p></main>`;
 }

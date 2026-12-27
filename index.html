@@ -7,11 +7,13 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Notenbox</title>
 <script>
-// Antwort der Microsoft-Anmeldung aus der Adresse nehmen; im unsichtbaren Rahmen die App gar nicht erst starten
-if (/^#(.*&)?(code|error)=/.test(location.hash)) {
+// Antwort der Cloud-Anmeldung aus der Adresse nehmen (Microsoft und Google nach #, Dropbox nach ?); im unsichtbaren Rahmen die App gar nicht erst starten
+(function () {
+  var t = /^[#?](.*&)?(code|error|access_token)=/, h = location.hash, q = location.search, r = t.test(h) ? h : t.test(q) ? q : '';
+  if (!r) return;
   if (window !== window.parent) window.stop();
-  else { window.OD_RET = location.hash.slice(1); history.replaceState(null, '', location.pathname + '#/'); }
-}
+  else { window.OD_RET = r.slice(1); history.replaceState(null, '', location.pathname + '#/'); }
+})();
 </script>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">

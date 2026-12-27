@@ -315,7 +315,7 @@ const actions = {
   restore: () => openRestore(),
   restoreFile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.txt,.json,text/plain,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => i.files[0] && doRestore(i.files[0]); i.click(); },
   restoreText: () => openFormSheet('<h2>Sicherung aus Text</h2><p class="muted small">Den Sicherungstext (beginnt mit NOTENBOX1:) hier einfügen.</p><textarea name="t" rows="8" placeholder="NOTENBOX1:…"></textarea>', v => { unpackText(v('t')).then(adoptDb).catch(() => toast('Das ist kein gültiger Sicherungstext')); }),
-  wipe: () => { if (confirm('ALLE Daten auf diesem Gerät löschen?' + (odSt().on ? ' Die Sicherung in OneDrive bleibt erhalten, die Verbindung wird getrennt.' : '')) && confirm('Wirklich? Mache vorher eine Sicherung.')) { odForget(); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
+  wipe: async () => { if (confirm('ALLE Daten auf diesem Gerät löschen?' + (Object.values(CL).some(P => P.st().on) ? ' Die Sicherung in der Cloud bleibt erhalten, die Verbindung wird getrennt.' : '')) && confirm('Wirklich? Mache vorher eine Sicherung.')) { await odForgetAll(); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prev'); db = defaults(); nav(''); render(); } },
   exportXlsx: id => exportXlsx(cls(id))
 };
 const curClass = () => cls(location.hash.split('/')[2]);
